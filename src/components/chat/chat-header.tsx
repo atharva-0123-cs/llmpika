@@ -63,7 +63,7 @@ export function ChatHeader({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
             </Button>
           )}
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="text-sm font-semibold tracking-tight">CoLA</span>
+            <span className="text-sm font-semibold tracking-tight">PIKA</span>
             <span className="text-muted-foreground hidden text-xs sm:inline">
               {providerLabel}
             </span>

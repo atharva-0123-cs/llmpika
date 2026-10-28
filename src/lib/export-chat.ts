@@ -39,7 +39,7 @@ export function conversationToMarkdown(
   options: { model?: string; title?: string } = {},
 ): string {
   const lines: string[] = []
-  const title = options.title ?? 'CoLA chat'
+  const title = options.title ?? 'PIKA chat'
   lines.push(`# ${title}`, '')
   if (options.model) lines.push(`**Model:** ${options.model}  `)
   lines.push(`**Exported:** ${new Date().toLocaleString()}`, '', '---', '')
@@ -85,7 +85,7 @@ export function conversationToJson(
 ): string {
   return JSON.stringify(
     {
-      title: 'CoLA chat',
+      title: 'PIKA chat',
       model: options.model ?? null,
       exportedAt: new Date().toISOString(),
       messages: messages.map((message) => ({
@@ -116,7 +116,7 @@ export function exportConversation(
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = `cola-chat-${timestamp(new Date())}.${extension}`
+  anchor.download = `pika-chat-${timestamp(new Date())}.${extension}`
   document.body.append(anchor)
   anchor.click()
   anchor.remove()

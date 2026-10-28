@@ -23,6 +23,9 @@ export type Settings = {
   maxTokens: number
   thinking: boolean
   webSearch: boolean
+  ragEnabled: boolean
+  ragTopK: number
+  memoryEnabled: boolean
   theme: Theme
   showTiming: boolean
 }
@@ -45,6 +48,9 @@ export const defaultSettings: Settings = {
   maxTokens: 2048,
   thinking: true,
   webSearch: false,
+  ragEnabled: false,
+  ragTopK: 5,
+  memoryEnabled: true,
   theme: 'dark',
   showTiming: true,
 }
@@ -85,7 +91,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'llama-chat-settings',
-      version: 4,
+      version: 5,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as PersistedSettings
         if (version < 2) {

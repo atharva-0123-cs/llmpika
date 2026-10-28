@@ -98,7 +98,7 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
-    --scrollbar-size: 16px;
+    --scrollbar-size: 22px;
     --scrollbar-thumb: color-mix(in oklab, var(--foreground) 24%, transparent);
     --scrollbar-thumb-hover: color-mix(in oklab, var(--foreground) 38%, transparent);
     --scrollbar-track: color-mix(in oklab, var(--foreground) 5%, transparent);
@@ -184,7 +184,7 @@
   *::-webkit-scrollbar-thumb {
     background-color: var(--scrollbar-thumb);
     background-clip: content-box;
-    border: 3px solid transparent;
+    border: 5px solid transparent;
     border-radius: 999px;
     }
 
@@ -200,3 +200,153 @@
 @custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
 
 @custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
+
+.hljs {
+    color: var(--foreground);
+    background: transparent;
+    }
+
+.hljs-comment,
+.hljs-quote {
+    color: #6e7781;
+    font-style: italic;
+    }
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-template-tag,
+.hljs-type {
+    color: #cf222e;
+    }
+
+.hljs-string,
+.hljs-regexp,
+.hljs-attr,
+.hljs-attribute,
+.hljs-meta .hljs-string {
+    color: #0a3069;
+    }
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-variable.constant_ {
+    color: #0550ae;
+    }
+
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.function_,
+.hljs-section {
+    color: #8250df;
+    }
+
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-selector-class .hljs-title {
+    color: #953800;
+    }
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-selector-id,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+    color: #953800;
+    }
+
+.hljs-meta,
+.hljs-doctag,
+.hljs-meta .hljs-keyword {
+    color: #0550ae;
+    }
+
+.hljs-tag,
+.hljs-name,
+.hljs-selector-tag {
+    color: #116329;
+    }
+
+.hljs-subst,
+.hljs-params,
+.hljs-property {
+    color: var(--foreground);
+    }
+
+.hljs-addition {
+    color: #116329;
+    background-color: #dafbe1;
+    }
+
+.hljs-deletion {
+    color: #82071e;
+    background-color: #ffebe9;
+    }
+
+.dark .hljs-comment,
+.dark .hljs-quote {
+    color: #8b949e;
+    }
+
+.dark .hljs-keyword,
+.dark .hljs-selector-tag,
+.dark .hljs-template-tag,
+.dark .hljs-type {
+    color: #ff7b72;
+    }
+
+.dark .hljs-string,
+.dark .hljs-regexp,
+.dark .hljs-attr,
+.dark .hljs-attribute,
+.dark .hljs-meta .hljs-string {
+    color: #a5d6ff;
+    }
+
+.dark .hljs-number,
+.dark .hljs-literal,
+.dark .hljs-symbol,
+.dark .hljs-bullet,
+.dark .hljs-variable.constant_ {
+    color: #79c0ff;
+    }
+
+.dark .hljs-title,
+.dark .hljs-title.class_,
+.dark .hljs-title.function_,
+.dark .hljs-section {
+    color: #d2a8ff;
+    }
+
+.dark .hljs-built_in,
+.dark .hljs-class .hljs-title,
+.dark .hljs-selector-class .hljs-title,
+.dark .hljs-variable,
+.dark .hljs-template-variable,
+.dark .hljs-selector-id,
+.dark .hljs-selector-attr,
+.dark .hljs-selector-pseudo {
+    color: #ffa657;
+    }
+
+.dark .hljs-meta,
+.dark .hljs-doctag,
+.dark .hljs-meta .hljs-keyword {
+    color: #79c0ff;
+    }
+
+.dark .hljs-tag,
+.dark .hljs-name {
+    color: #7ee787;
+    }
+
+.dark .hljs-addition {
+    color: #aff5b4;
+    background-color: #033a16;
+    }
+
+.dark .hljs-deletion {
+    color: #ffdcd7;
+    background-color: #67060c;
+    }

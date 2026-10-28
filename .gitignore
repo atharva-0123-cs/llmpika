@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# PIKA runtime data
+data
+dist-server
+.env
+.env.*
+!.env.example

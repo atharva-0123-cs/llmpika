@@ -54,6 +54,8 @@ describe('llamaChatAdapter', () => {
   it('streams reasoning and text and attaches usage timing', async () => {
     useSettingsStore.setState({
       ...defaultSettings,
+      memoryEnabled: false,
+      ragEnabled: false,
       provider: 'local',
       localBaseUrl: 'http://llama.test/v1',
       model: modelId,
@@ -128,6 +130,8 @@ describe('llamaChatAdapter', () => {
   it('uses the selected external provider and omits local-only options', async () => {
     useSettingsStore.setState({
       ...defaultSettings,
+      memoryEnabled: false,
+      ragEnabled: false,
       provider: 'external',
       externalProvider: 'gemini',
       externalApiKey: 'test-key',
@@ -200,6 +204,8 @@ describe('llamaChatAdapter', () => {
   it('surfaces llama.cpp error messages', async () => {
     useSettingsStore.setState({
       ...defaultSettings,
+      memoryEnabled: false,
+      ragEnabled: false,
       provider: 'local',
       localBaseUrl: 'http://llama.test/v1',
       model: modelId,

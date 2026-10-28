@@ -6,6 +6,14 @@ import type {
 } from '@assistant-ui/react'
 import { getConnectionConfig, useSettingsStore } from '@/lib/settings-store'
 import {
+  buildMemoryPrompt,
+  buildRagPrompt,
+  type LocalSearchMetadata,
+  type RagMetadata,
+} from '@/lib/context-sources'
+import { searchKnowledge, type RagChunk } from '@/lib/knowledge-api'
+import { memoryContext, type Memory } from '@/lib/memory-api'
+import {
   buildWebSearchPrompt,
   searchWeb,
   type WebSearchMetadata,
@@ -109,10 +117,43 @@ export const llamaChatAdapter: ChatModelAdapter = {
 
     const isLocal = settings.provider === 'local'
     const history: ThreadMessage[] = messages.map((message) => message)
+    const query = lastUserQuery(history)
+
+    let memories: Memory[] = []
+    let ragChunks: RagChunk[] = []
+    let localSearch: LocalSearchMetadata | undefined
+    if (query && (settings.memoryEnabled || settings.ragEnabled)) {
+      localSearch = {
+        query,
+        scope:
+          settings.memoryEnabled && settings.ragEnabled
+            ? 'both'
+            : settings.ragEnabled
+              ? 'knowledge'
+              : 'memory',
+        status: 'searching',
+      }
+      yield { content: [], metadata: { custom: { localSearch } } }
+      const results = await Promise.all([
+        settings.memoryEnabled
+          ? memoryContext(query).catch(() => [] as Memory[])
+          : Promise.resolve([] as Memory[]),
+        settings.ragEnabled
+          ? searchKnowledge(query, settings.ragTopK).catch(() => [] as RagChunk[])
+          : Promise.resolve([] as RagChunk[]),
+      ])
+      memories = results[0]
+      ragChunks = results[1]
+      localSearch = {
+        ...localSearch,
+        status: 'complete',
+        matches: memories.length + ragChunks.length,
+      }
+    }
+    if (abortSignal.aborted) return
 
     let webSearch: WebSearchMetadata | undefined
     if (settings.webSearch && !abortSignal.aborted) {
-      const query = lastUserQuery(history)
       if (query) {
         webSearch = { query, results: [], status: 'searching' }
         yield { content: [], metadata: { custom: { webSearch } } }
@@ -121,8 +162,13 @@ export const llamaChatAdapter: ChatModelAdapter = {
       if (abortSignal.aborted) return
     }
 
+    const ragSources: RagMetadata | undefined =
+      ragChunks.length > 0 ? { sources: ragChunks } : undefined
+
     const systemPrompt = [
       settings.systemPrompt,
+      buildMemoryPrompt(memories),
+      buildRagPrompt(ragChunks),
       webSearch && buildWebSearchPrompt(webSearch),
     ]
       .filter((part): part is string => Boolean(part?.trim()))
@@ -204,7 +250,10 @@ export const llamaChatAdapter: ChatModelAdapter = {
           totalChunks += 1
           yield {
             content: buildContent(reasoning, text),
-            metadata: webSearch ? { custom: { webSearch } } : undefined,
+            metadata:
+              webSearch || localSearch
+                ? { custom: { webSearch, localSearch } }
+                : undefined,
           }
         }
       }
@@ -257,7 +306,7 @@ export const llamaChatAdapter: ChatModelAdapter = {
           totalChunks,
           toolCallCount: 0,
         },
-        custom: { stats, webSearch },
+        custom: { stats, webSearch, ragSources, localSearch },
       },
     }
   },

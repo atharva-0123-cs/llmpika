@@ -3,6 +3,7 @@ import { useAuiState } from '@assistant-ui/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { getPet } from '@/lib/pets'
 import { usePetStore } from '@/lib/pet-store'
+import type { LocalSearchMetadata } from '@/lib/context-sources'
 import type { WebSearchMetadata } from '@/lib/web-search'
 import { cn } from '@/lib/utils'
 
@@ -40,13 +41,15 @@ export function PetLayer() {
   const pet = getPet(petId)
 
   const isRunning = useAuiState((state) => state.thread.isRunning)
-  const searchStatus = useAuiState((state) => {
+  const searchQuery = useAuiState((state) => {
     for (let index = state.thread.messages.length - 1; index >= 0; index -= 1) {
-      const search = state.thread.messages[index]?.metadata.custom
-        ?.webSearch as WebSearchMetadata | undefined
-      if (search) return search.status
+      const custom = state.thread.messages[index]?.metadata.custom
+      const web = custom?.webSearch as WebSearchMetadata | undefined
+      if (web?.status === 'searching') return web.query
+      const local = custom?.localSearch as LocalSearchMetadata | undefined
+      if (local?.status === 'searching') return local.query
     }
-    return undefined
+    return null
   })
   const failed = useAuiState((state) => {
     const last = state.thread.messages.at(-1)
@@ -163,7 +166,7 @@ export function PetLayer() {
     : failed
       ? 'failed'
       : isRunning
-        ? searchStatus === 'searching'
+        ? searchQuery
           ? 'review'
           : 'running'
         : 'idle'
@@ -180,8 +183,8 @@ export function PetLayer() {
     (failed
       ? 'Oops!'
       : isRunning
-        ? searchStatus === 'searching'
-          ? 'Searching…'
+        ? searchQuery
+          ? `Searching “${searchQuery.length > 22 ? `${searchQuery.slice(0, 21)}…` : searchQuery}”`
           : 'Thinking…'
         : null)
 

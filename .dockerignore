@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-server
+data
+.git
+.gitignore
+*.log
+.env
+.env.*
+.DS_Store
+.vscode
+.idea

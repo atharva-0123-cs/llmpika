@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import {
+  IconBook,
+  IconBrain,
   IconCheck,
   IconCircleCheck,
   IconCircleX,
@@ -10,7 +12,10 @@ import {
   IconServer2,
   IconSettings,
 } from '@tabler/icons-react'
+import { LayoutGroup, motion } from 'motion/react'
 import { toast } from 'sonner'
+import { KnowledgeSettings } from '@/components/chat/knowledge-settings'
+import { MemorySettings } from '@/components/chat/memory-settings'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -52,11 +57,13 @@ import {
 } from '@/lib/settings-store'
 import { cn } from '@/lib/utils'
 
-type SettingsTab = 'local' | 'external' | 'pet'
+type SettingsTab = 'local' | 'external' | 'knowledge' | 'memory' | 'pet'
 
 const tabs: { id: SettingsTab; label: string; icon: typeof IconServer2 }[] = [
   { id: 'local', label: 'Local', icon: IconServer2 },
   { id: 'external', label: 'External', icon: IconCloud },
+  { id: 'knowledge', label: 'Knowledge', icon: IconBook },
+  { id: 'memory', label: 'Memory', icon: IconBrain },
   { id: 'pet', label: 'Pet', icon: IconPaw },
 ]
 
@@ -75,6 +82,9 @@ function currentSettings(): Settings {
     maxTokens: state.maxTokens,
     thinking: state.thinking,
     webSearch: state.webSearch,
+    ragEnabled: state.ragEnabled,
+    ragTopK: state.ragTopK,
+    memoryEnabled: state.memoryEnabled,
     theme: state.theme,
     showTiming: state.showTiming,
   }
@@ -141,7 +151,7 @@ export function SettingsDialog() {
       savedConfig.apiKey !== connection.apiKey
     ) {
       toast.info('Save settings first', {
-        description: 'CoLA loads models from the saved server configuration.',
+        description: 'PIKA loads models from the saved server configuration.',
       })
       return
     }
@@ -273,48 +283,72 @@ export function SettingsDialog() {
       >
         <IconSettings />
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
-        <DialogHeader>
+      <DialogContent className="flex h-[min(88dvh,820px)] max-h-[90dvh] flex-col gap-4 overflow-hidden p-4 sm:max-w-4xl">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription>
-            Connect a model server, tune generation, and pick a pet companion.
+            Connect a model server, manage knowledge and memory, and pick a pet companion.
           </DialogDescription>
         </DialogHeader>
 
-        <div
-          role="tablist"
-          aria-label="Settings sections"
-          className="bg-muted/60 grid grid-cols-3 gap-1 rounded-lg p-1"
-        >
-          {tabs.map((tab) => {
-            const Icon = tab.icon
-            const selected = activeTab === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => selectTab(tab.id)}
-                className={cn(
-                  'flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                  selected
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <Icon className="size-4" />
-                {tab.label}
-              </button>
-            )
-          })}
+        <LayoutGroup id="settings-tabs">
+          <div
+            role="tablist"
+            aria-label="Settings sections"
+            className="bg-muted/60 flex w-fit shrink-0 items-center gap-1 rounded-lg p-1"
+          >
+            {tabs.map((tab) => {
+              const Icon = tab.icon
+              const selected = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-label={tab.label}
+                  title={tab.label}
+                  onClick={() => selectTab(tab.id)}
+                  className={cn(
+                    'group relative flex items-center justify-center rounded-md transition-colors',
+                    selected
+                      ? 'text-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {selected && (
+                    <motion.span
+                      layoutId="settings-tab-pill"
+                      className="bg-background absolute inset-0 rounded-md shadow-sm"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center px-2.5 py-1.5">
+                    <Icon className="size-4 shrink-0" />
+                    <span
+                      className={cn(
+                        'overflow-hidden text-sm font-medium whitespace-nowrap transition-[max-width,opacity,margin-left] duration-300 ease-out',
+                        selected
+                          ? 'ml-1.5 max-w-28 opacity-100'
+                          : 'ml-0 max-w-0 opacity-0 group-hover:ml-1.5 group-hover:max-w-28 group-hover:opacity-100',
+                      )}
+                    >
+                      {tab.label}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </LayoutGroup>
+
+        <div className="bg-muted/40 text-muted-foreground shrink-0 rounded-lg border px-3 py-2 text-xs leading-relaxed">
+          Chats, knowledge, and memories are stored in PIKA&apos;s local SQLite
+          database. Settings and API keys stay in this browser and are sent only to
+          the selected model server.
         </div>
 
-        <div className="bg-muted/40 text-muted-foreground rounded-lg border px-3 py-2 text-xs leading-relaxed">
-          CoLA runs entirely in your browser. Settings and API keys are stored in this
-          browser&apos;s local storage and sent only to the selected server.
-        </div>
-
+        <div className="-me-2 min-h-0 flex-1 overflow-y-auto pe-2">
         {activeTab === 'local' && (
           <div className="grid gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-4">
@@ -378,7 +412,19 @@ export function SettingsDialog() {
               </div>
 
               <div className="flex flex-col gap-2">
-                <Label htmlFor="external-provider">API provider</Label>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="external-provider">API provider</Label>
+                  {externalProvider.docsUrl && (
+                    <a
+                      href={externalProvider.docsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary shrink-0 text-xs underline-offset-3 hover:underline"
+                    >
+                      Get API key
+                    </a>
+                  )}
+                </div>
                 <Select
                   value={draft.externalProvider}
                   onValueChange={(value) =>
@@ -401,7 +447,7 @@ export function SettingsDialog() {
                   </SelectContent>
                 </Select>
                 <p className="text-muted-foreground text-xs">
-                  Choose a hosted provider. CoLA uses its OpenAI-compatible endpoint.
+                  Choose a hosted provider. PIKA uses its OpenAI-compatible endpoint.
                 </p>
               </div>
 
@@ -425,30 +471,7 @@ export function SettingsDialog() {
                     from your browser.
                   </p>
                 </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <Label>API endpoint</Label>
-                  <div className="bg-muted/40 flex items-center justify-between gap-3 rounded-lg border px-2.5 py-2">
-                    <span className="truncate font-mono text-xs">
-                      {connection.baseUrl}
-                    </span>
-                    {externalProvider.docsUrl && (
-                      <a
-                        href={externalProvider.docsUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-primary shrink-0 text-xs underline-offset-3 hover:underline"
-                      >
-                        Get API key
-                      </a>
-                    )}
-                  </div>
-                  <p className="text-muted-foreground text-xs">
-                    The endpoint is selected automatically for{' '}
-                    {externalProvider.label}.
-                  </p>
-                </div>
-              )}
+              ) : null}
 
               <div className="flex flex-col gap-2">
                 <Label htmlFor="external-api-key">
@@ -574,6 +597,28 @@ export function SettingsDialog() {
           </div>
         )}
 
+        {activeTab === 'knowledge' && (
+          <KnowledgeSettings
+            enabled={draft.ragEnabled}
+            topK={draft.ragTopK}
+            onEnabledChange={(enabled) =>
+              setDraft((value) => ({ ...value, ragEnabled: enabled }))
+            }
+            onTopKChange={(topK) =>
+              setDraft((value) => ({ ...value, ragTopK: topK }))
+            }
+          />
+        )}
+
+        {activeTab === 'memory' && (
+          <MemorySettings
+            enabled={draft.memoryEnabled}
+            onEnabledChange={(enabled) =>
+              setDraft((value) => ({ ...value, memoryEnabled: enabled }))
+            }
+          />
+        )}
+
         {activeTab === 'pet' && (
           <div className="grid gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-4">
@@ -662,12 +707,13 @@ export function SettingsDialog() {
             <span>{testResult.message}</span>
           </div>
         )}
+        </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
           <Button type="button" variant="ghost" onClick={handleReset}>
             Reset
           </Button>
-          {activeTab !== 'pet' && (
+          {(activeTab === 'local' || activeTab === 'external') && (
             <Button
               type="button"
               variant="outline"
