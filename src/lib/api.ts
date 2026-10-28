@@ -1,3 +1,5 @@
+import { httpStatusMessage } from './http-errors'
+
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
 export class ApiError extends Error {
@@ -34,7 +36,7 @@ export async function api<T>(
   }
 
   if (!response.ok) {
-    let message = `${response.status} ${response.statusText}`.trim()
+    let message = httpStatusMessage(response.status)
     try {
       const body = (await response.json()) as { error?: string }
       if (body.error) message = body.error
@@ -45,7 +47,11 @@ export async function api<T>(
   }
 
   if (response.status === 204) return undefined as T
-  return (await response.json()) as T
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new ApiError('The backend returned an invalid response.', response.status)
+  }
 }
 
 export async function apiJson<T>(

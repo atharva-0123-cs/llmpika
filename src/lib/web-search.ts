@@ -1,3 +1,5 @@
+import { httpStatusMessage } from './http-errors'
+
 export type WebSearchResult = {
   title: string
   url: string
@@ -165,7 +167,9 @@ export async function searchWeb(
         signal: options.signal,
       })
       if (!response.ok) {
-        throw new Error(`${provider.name} search failed with status ${response.status}.`)
+        throw new Error(
+          `${provider.name}: ${httpStatusMessage(response.status)} (HTTP ${response.status})`,
+        )
       }
 
       const markdown = await response.text()

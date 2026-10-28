@@ -4,9 +4,7 @@ import {
   IconEye,
   IconEyeOff,
   IconLayoutSidebar,
-  IconMoon,
   IconPaw,
-  IconSun,
 } from '@tabler/icons-react'
 import { useAuiState } from '@assistant-ui/react'
 import { ConnectionBadge } from '@/components/chat/connection-badge'
@@ -33,10 +31,8 @@ import { exportConversation } from '@/lib/export-chat'
 export function ChatHeader({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
   const messages = useAuiState((state) => state.thread.messages)
   const modelId = useSettingsStore((state) => state.model)
-  const theme = useSettingsStore((state) => state.theme)
   const provider = useSettingsStore((state) => state.provider)
   const externalProvider = useSettingsStore((state) => state.externalProvider)
-  const update = useSettingsStore((state) => state.update)
   const models = useModelsStore((state) => state.models)
   const model = models.find((entry) => entry.id === modelId)
   const petId = usePetStore((state) => state.petId)
@@ -157,15 +153,6 @@ export function ChatHeader({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:text-foreground"
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            onClick={() => update({ theme: theme === 'dark' ? 'light' : 'dark' })}
-          >
-            {theme === 'dark' ? <IconSun /> : <IconMoon />}
-          </Button>
           <SettingsDialog />
         </div>
       </div>

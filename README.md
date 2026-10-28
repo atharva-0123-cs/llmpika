@@ -16,8 +16,6 @@ backend for chat history, local RAG, and long-term memory.
 - Long-term memory with pinning and per-message retrieval.
 - Web search with DuckDuckGo/Brave via Jina Reader, including the active query
   and live source citations.
-- Knowledge/memory retrieval status shows the exact search query in the chat
-  and the pet status bubble.
 - Pokémon companions with drag, reactions, and app-state animations.
 - Responsive UI, dark/light themes, chat export.
 
@@ -104,7 +102,7 @@ Existing documents only get embeddings when they are added or re-uploaded.
 | `PIKA_PORT` | `8787` | API / production server port |
 | `PIKA_HOST` | `0.0.0.0` | Bind address |
 | `PIKA_DB_PATH` | `./data/pika.db` | SQLite database file |
-| `PIKA_CORS_ORIGIN` | `*` | CORS origin for the API |
+| `PIKA_CORS_ORIGIN` | unset | Optional CORS origin; cross-origin API access is disabled by default |
 | `PIKA_EMBEDDING_BASE_URL` | unset | OpenAI-compatible embeddings base URL |
 | `PIKA_EMBEDDING_MODEL` | unset | Embedding model ID |
 | `PIKA_EMBEDDING_API_KEY` | unset | Embedding API key |
@@ -142,6 +140,19 @@ pnpm start       # Run the production server (requires pnpm build)
 pnpm test        # Vitest
 pnpm lint        # Oxlint
 ```
+
+## Security
+
+- Local and external API keys are encrypted at rest with AES-GCM. The
+  non-extractable encryption key lives in IndexedDB. Encryption requires a
+  secure browser context (`localhost` or HTTPS); in insecure contexts keys are
+  kept for the session only and not persisted.
+- Keys are decrypted in memory only while making model requests. Client-side
+  encryption does not protect against XSS or a compromised browser profile.
+- The API has no authentication. Keep PIKA on a trusted network or behind an
+  authenticating reverse proxy. CORS is disabled unless `PIKA_CORS_ORIGIN` is
+  set.
+- The Docker image drops from root to the unprivileged `node` user at startup.
 
 ## Limitations
 

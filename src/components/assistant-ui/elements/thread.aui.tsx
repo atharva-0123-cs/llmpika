@@ -24,7 +24,6 @@ import {
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { MessageStats } from "@/components/chat/message-stats";
-import { LocalSearchStatus } from "@/components/chat/local-search-status";
 import { RagSources } from "@/components/chat/rag-sources";
 import { WebSources } from "@/components/chat/web-sources";
 import { Button } from "@/components/ui/button";
@@ -232,7 +231,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
     <ThreadPrimitive.Root
       className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
       style={{
-        ["--thread-max-width" as string]: "44rem",
+        ["--thread-max-width" as string]: "64rem",
         ["--composer-bg" as string]:
           "color-mix(in oklab, var(--color-muted) 30%, transparent)",
         ["--composer-radius" as string]: "1rem",
@@ -270,7 +269,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
 
           <ThreadPrimitive.ViewportFooter
             className={cn(
-              "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
+              "aui-thread-viewport-footer bg-background relative flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
               !isEmpty &&
                 "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
             )}
@@ -458,7 +457,18 @@ const ThreadLoadEarlier: FC = () => {
 
 const ThreadScrollToBottom: FC = () => {
   return (
-    <ThreadPrimitive.ScrollToBottom render={<TooltipIconButton tooltip="Scroll to bottom" variant="outline" className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4 disabled:invisible" />}><IconArrowDown /></ThreadPrimitive.ScrollToBottom>
+    <ThreadPrimitive.ScrollToBottom
+      render={
+        <TooltipIconButton
+          tooltip="Scroll to bottom"
+          side="top"
+          aria-label="Scroll to bottom"
+          className="aui-thread-scroll-to-bottom bg-background/90 hover:bg-accent absolute -top-12 left-1/2 z-10 size-9 -translate-x-1/2 rounded-full border p-2 shadow-lg backdrop-blur disabled:invisible"
+        />
+      }
+    >
+      <IconArrowDown />
+    </ThreadPrimitive.ScrollToBottom>
   );
 };
 
@@ -673,7 +683,6 @@ const AssistantMessage: FC = () => {
             }
           }}
         </MessagePrimitive.GroupedParts>
-        <LocalSearchStatus />
         <RagSources />
         <WebSources />
         <MessageError />

@@ -344,11 +344,11 @@ export function SettingsDialog() {
 
         <div className="bg-muted/40 text-muted-foreground shrink-0 rounded-lg border px-3 py-2 text-xs leading-relaxed">
           Chats, knowledge, and memories are stored in PIKA&apos;s local SQLite
-          database. Settings and API keys stay in this browser and are sent only to
-          the selected model server.
+          database. API keys are encrypted in this browser and sent only to the
+          selected model server.
         </div>
 
-        <div className="-me-2 min-h-0 flex-1 overflow-y-auto pe-2">
+        <div className="-me-2 min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto pe-2">
         {activeTab === 'local' && (
           <div className="grid gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-4">
@@ -493,8 +493,8 @@ export function SettingsDialog() {
                   }
                 />
                 <p className="text-muted-foreground text-xs">
-                  Sent as a Bearer token to the API base URL. Stored only in this
-                  browser.
+                  Encrypted in this browser and sent as a Bearer token to the API
+                  base URL.
                 </p>
               </div>
 
@@ -643,7 +643,8 @@ export function SettingsDialog() {
               <div className="bg-muted/40 text-muted-foreground rounded-lg border p-3 text-xs leading-relaxed">
                 Pets react to the app: they run while a response is streaming,
                 investigate during web search, and look worried when a run fails.
-                Click one to wave, or drag it anywhere on screen.
+                Click one to wave, click rapidly to unleash its signature power,
+                or drag it anywhere on screen.
               </div>
             </div>
 

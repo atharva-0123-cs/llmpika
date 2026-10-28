@@ -123,7 +123,9 @@ describe('searchWeb', () => {
       vi.fn().mockResolvedValue(new Response('rate limited', { status: 429 })),
     )
 
-    await expect(searchWeb('total failure query')).rejects.toThrow('status 429')
+    await expect(searchWeb('total failure query')).rejects.toThrow(
+      'Rate limit exceeded',
+    )
   })
 })
 

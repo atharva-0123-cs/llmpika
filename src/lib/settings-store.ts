@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { createSecureSettingsStorage } from '@/lib/secure-settings-storage'
 import { DEFAULT_BASE_URL } from '@/lib/llama/models'
 import {
   DEFAULT_EXTERNAL_PROVIDER,
@@ -91,6 +92,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'llama-chat-settings',
+      storage: createSecureSettingsStorage<Settings>(),
       version: 5,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as PersistedSettings

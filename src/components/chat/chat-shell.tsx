@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Toaster, toast } from 'sonner'
 import {
   AssistantRuntimeProvider,
@@ -37,11 +37,32 @@ function AttachmentErrorToaster() {
 export function ChatShell() {
   const theme = useSettingsStore((state) => state.theme)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const runtime = useRemoteThreadListRuntime({
     runtimeHook: useChatRuntime,
     adapter: threadListAdapter,
   })
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const handleChange = () => {
+      if (!desktop.matches) setSidebarCollapsed(false)
+    }
+    desktop.addEventListener('change', handleChange)
+    return () => desktop.removeEventListener('change', handleChange)
+  }, [])
+
   const closeSidebar = () => setSidebarOpen(false)
+  const openSidebar = () => {
+    setSidebarOpen(true)
+    setSidebarCollapsed(false)
+  }
+  const toggleSidebar = () => {
+    if (window.matchMedia('(min-width: 768px)').matches) {
+      setSidebarCollapsed((collapsed) => !collapsed)
+    } else {
+      closeSidebar()
+    }
+  }
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -56,14 +77,21 @@ export function ChatShell() {
         )}
         <aside
           className={cn(
-            'bg-sidebar fixed inset-y-0 left-0 z-40 w-64 border-r transition-transform duration-200 md:static md:z-auto md:translate-x-0 md:transition-none',
+            'bg-sidebar fixed inset-y-0 left-0 z-40 w-72 overflow-hidden border-r transition-[transform,width] duration-200 md:static md:z-auto md:translate-x-0',
             sidebarOpen ? 'translate-x-0' : '-translate-x-full',
+            sidebarCollapsed ? 'md:w-[4.5rem]' : 'md:w-72',
           )}
         >
-          <ChatSidebar onNavigate={closeSidebar} onClose={closeSidebar} />
+          <div className="h-full w-full">
+            <ChatSidebar
+              onNavigate={closeSidebar}
+              onToggle={toggleSidebar}
+              collapsed={sidebarCollapsed}
+            />
+          </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <ChatHeader onOpenSidebar={() => setSidebarOpen(true)} />
+          <ChatHeader onOpenSidebar={openSidebar} />
           <main className="flex min-h-0 flex-1 flex-col">
             <Thread
               components={{

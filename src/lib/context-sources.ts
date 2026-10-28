@@ -5,13 +5,6 @@ export type RagMetadata = {
   sources: RagChunk[]
 }
 
-export type LocalSearchMetadata = {
-  query: string
-  scope: 'knowledge' | 'memory' | 'both'
-  status: 'searching' | 'complete'
-  matches?: number
-}
-
 export function buildMemoryPrompt(memories: Memory[]): string {
   if (memories.length === 0) return ''
   return [

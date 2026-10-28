@@ -2,20 +2,21 @@
 
 ## Project
 
-PIKA is a local-first AI chat web app with a Pokémon pet companion.
+PIKA is a local-first AI chat app with a Pokémon pet companion.
 
 - Frontend: React 19, TypeScript, Vite, Tailwind CSS, assistant-ui, Zustand.
 - Backend: Hono (`server/`) served by `@hono/node-server`.
 - Database: SQLite via `better-sqlite3`, WAL mode, FTS5 for local RAG.
-- Persistence: chats, messages, knowledge documents/chunks, and memories live in
-  SQLite. Model server settings and API keys stay in browser localStorage.
-- Features: local llama.cpp / OpenAI-compatible chat, web search, local RAG,
-  long-term memory, context usage, chat export, and draggable pets.
+- The browser calls the llama.cpp / OpenAI-compatible model server directly.
+  Hono handles thread history, knowledge, memories, and optional embeddings.
+- Model server settings and API keys stay in browser localStorage; chats,
+  knowledge, and memories live in SQLite.
 
 ## Commands
 
 ```bash
-pnpm dev          # Vite + Hono API (web :5173, API :8787)
+pnpm install
+pnpm dev          # Vite :5173 + Hono API :8787
 pnpm dev:web      # Vite only
 pnpm dev:api      # Hono API only
 pnpm build        # typecheck + build web and server bundle
@@ -25,15 +26,45 @@ pnpm lint         # Oxlint
 docker compose up --build
 ```
 
-Run `pnpm build && pnpm test` before finishing changes when possible.
+Focused test:
+
+```bash
+pnpm exec vitest run src/lib/llama/sse.test.ts -t "test name"
+```
+
+Run `pnpm build && pnpm test` before finishing. `pnpm test` covers pure frontend
+modules only; there are no Hono, UI, or e2e tests, so verify API changes with
+`curl http://localhost:8787/api/...` or in the app. `pnpm lint` currently emits
+non-blocking React warnings; do not introduce new errors.
+
+## Architecture / Quirks
+
+- `pnpm dev` runs Vite and Hono together; Vite proxies `/api` to
+  `PIKA_API_URL` (default `http://localhost:8787`). Production serves `dist/`
+  and the API from one process on `PIKA_PORT` (default `8787`).
+- Settings persist under localStorage key `llama-chat-settings` (version 5);
+  pet state persists under `cola-pet`. Preserve these keys or add migrations.
+- The local model URL defaults from `VITE_LLAMA_BASE_URL`; the checked-in
+  fallback is a LAN IP. Model servers are called from the browser, so they must
+  be reachable from the browser and allow CORS.
+- SQLite schema is created idempotently in `server/db.ts`; there is no migration
+  framework. Schema changes must also handle existing databases.
+- `src/lib/chat-history.ts` bridges assistant-ui threads to the server using
+  remote thread IDs directly. The thread/message API is upsert-oriented.
+- RAG must remain usable without embeddings; FTS5 is the fallback. Embedding
+  failures fall back silently to lexical search. Knowledge uploads are
+  text-like files up to 4 MB (no PDF/DOCX parsing).
+- Docker uses Node 22 and persists the database at `/data/pika.db`; the Compose
+  volume is `pika-data`.
 
 ## Layout
 
 - `src/components/chat/` — chat UI, settings, knowledge/memory panels.
 - `src/components/pets/` — draggable Pokémon pet layer.
-- `src/lib/llama/` — model clients, SSE parsing, system prompts.
-- `src/lib/chat-history.ts` — assistant-ui thread/history adapter backed by the API.
+- `src/lib/llama/` — model clients, SSE parsing, prompt assembly.
+- `src/lib/chat-history.ts` — assistant-ui thread/history adapter.
 - `src/lib/settings-store.ts` — persisted model and feature settings.
+- `src/lib/context-sources.ts` — RAG/memory prompt and search metadata.
 - `server/index.ts` — Hono app, static hosting, health check.
 - `server/db.ts` — SQLite schema and row types.
 - `server/routes/` — threads, memories, knowledge APIs.
@@ -42,10 +73,10 @@ Run `pnpm build && pnpm test` before finishing changes when possible.
 
 ## Conventions
 
-- Keep model/API credentials client-side; do not log or persist secrets server-side.
-- Keep the backend usable without embeddings; FTS5 is the fallback.
+- Keep model/API credentials client-side; never log or persist them server-side.
+- Keep the backend usable without embeddings; FTS5 is the required fallback.
 - Match existing UI patterns (shadcn/Base UI, Tabler icons, motion animations).
-- Do not add comments unless they are necessary to explain non-obvious behavior.
+- Do not add comments unless they explain non-obvious behavior.
 - Do not commit unless explicitly asked.
 
 ## Temporary Files

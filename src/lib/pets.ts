@@ -23,6 +23,7 @@ export type PetDefinition = {
   type: PetType
   accent: string
   cry: string
+  power: string
   description: string
   sprite: PetSprite
 }
@@ -45,6 +46,7 @@ export const PETS: readonly PetDefinition[] = [
     accent: '#f5c542',
     cry: 'Pika!',
     description: 'A bright little spark that zips around while answers stream.',
+    power: 'Thunderbolt',
     sprite: sprite('pikachu'),
   },
   {
@@ -54,6 +56,7 @@ export const PETS: readonly PetDefinition[] = [
     accent: '#68b86a',
     cry: 'Bulba!',
     description: 'A calm sprout that keeps an eye on every web search.',
+    power: 'Vine Whip',
     sprite: sprite('bulbasaur'),
   },
   {
@@ -63,6 +66,7 @@ export const PETS: readonly PetDefinition[] = [
     accent: '#f27a3d',
     cry: 'Char!',
     description: 'A warm-tailed buddy who gets excited about long replies.',
+    power: 'Flamethrower',
     sprite: sprite('charmander'),
   },
   {
@@ -72,6 +76,7 @@ export const PETS: readonly PetDefinition[] = [
     accent: '#5aa6e8',
     cry: 'Squirt!',
     description: 'A steady shell that cools things down after an error.',
+    power: 'Water Gun',
     sprite: sprite('squirtle'),
   },
   {
@@ -81,6 +86,7 @@ export const PETS: readonly PetDefinition[] = [
     accent: '#c9a974',
     cry: 'Vee!',
     description: 'A curious companion who is always ready for a new idea.',
+    power: 'Swift',
     sprite: sprite('eevee'),
   },
   {
@@ -90,6 +96,7 @@ export const PETS: readonly PetDefinition[] = [
     accent: '#9b7bd4',
     cry: 'Hehe!',
     description: 'A mischievous shadow who lurks near the composer.',
+    power: 'Shadow Ball',
     sprite: sprite('gengar'),
   },
 ] as const

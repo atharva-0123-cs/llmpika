@@ -5,10 +5,10 @@ import type {
   ThreadMessage,
 } from '@assistant-ui/react'
 import { getConnectionConfig, useSettingsStore } from '@/lib/settings-store'
+import { networkErrorMessage, responseHttpError } from '@/lib/http-errors'
 import {
   buildMemoryPrompt,
   buildRagPrompt,
-  type LocalSearchMetadata,
   type RagMetadata,
 } from '@/lib/context-sources'
 import { searchKnowledge, type RagChunk } from '@/lib/knowledge-api'
@@ -81,22 +81,6 @@ async function runWebSearch(
   }
 }
 
-async function responseError(response: Response): Promise<string> {
-  const fallback = `${response.status} ${response.statusText}`.trim()
-  try {
-    const body = (await response.json()) as {
-      error?: { message?: string } | string
-      message?: string
-    }
-    if (typeof body.error === 'string') return body.error
-    if (body.error?.message) return body.error.message
-    if (body.message) return body.message
-  } catch {
-    // fall through
-  }
-  return fallback || 'Request failed'
-}
-
 export const llamaChatAdapter: ChatModelAdapter = {
   async *run({ messages, abortSignal }): AsyncGenerator<ChatModelRunResult, void> {
     const settings = useSettingsStore.getState()
@@ -121,19 +105,7 @@ export const llamaChatAdapter: ChatModelAdapter = {
 
     let memories: Memory[] = []
     let ragChunks: RagChunk[] = []
-    let localSearch: LocalSearchMetadata | undefined
     if (query && (settings.memoryEnabled || settings.ragEnabled)) {
-      localSearch = {
-        query,
-        scope:
-          settings.memoryEnabled && settings.ragEnabled
-            ? 'both'
-            : settings.ragEnabled
-              ? 'knowledge'
-              : 'memory',
-        status: 'searching',
-      }
-      yield { content: [], metadata: { custom: { localSearch } } }
       const results = await Promise.all([
         settings.memoryEnabled
           ? memoryContext(query).catch(() => [] as Memory[])
@@ -144,11 +116,6 @@ export const llamaChatAdapter: ChatModelAdapter = {
       ])
       memories = results[0]
       ragChunks = results[1]
-      localSearch = {
-        ...localSearch,
-        status: 'complete',
-        matches: memories.length + ragChunks.length,
-      }
     }
     if (abortSignal.aborted) return
 
@@ -198,14 +165,11 @@ export const llamaChatAdapter: ChatModelAdapter = {
       })
     } catch (error) {
       if (abortSignal.aborted) return
-      const message = error instanceof Error ? error.message : 'Network error'
-      throw new Error(`Could not reach ${baseUrl}: ${message}`)
+      throw new Error(networkErrorMessage(baseUrl, error))
     }
 
     if (!response.ok) {
-      throw new Error(
-        `${settings.provider === 'local' ? 'llama.cpp' : 'API'} error: ${await responseError(response)}`,
-      )
+      throw new Error(await responseHttpError(response))
     }
 
     if (!response.body) {
@@ -250,10 +214,7 @@ export const llamaChatAdapter: ChatModelAdapter = {
           totalChunks += 1
           yield {
             content: buildContent(reasoning, text),
-            metadata:
-              webSearch || localSearch
-                ? { custom: { webSearch, localSearch } }
-                : undefined,
+            metadata: webSearch ? { custom: { webSearch } } : undefined,
           }
         }
       }
@@ -306,7 +267,7 @@ export const llamaChatAdapter: ChatModelAdapter = {
           totalChunks,
           toolCallCount: 0,
         },
-        custom: { stats, webSearch, ragSources, localSearch },
+        custom: { stats, webSearch, ragSources },
       },
     }
   },
