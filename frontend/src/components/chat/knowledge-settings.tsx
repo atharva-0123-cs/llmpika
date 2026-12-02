@@ -163,7 +163,7 @@ export function KnowledgeSettings({
           <p className="text-muted-foreground text-xs">
             {embeddings
               ? 'Server embeddings are enabled for semantic retrieval.'
-              : 'Retrieval runs locally with SQLite FTS. Set PIKA_EMBEDDING_* to enable semantic search.'}
+              : 'Retrieval runs with local lexical search in MongoDB. Set PIKA_EMBEDDING_* to enable semantic search.'}
           </p>
         </div>
 
@@ -276,7 +276,7 @@ export function KnowledgeSettings({
 
         <div className="bg-muted/40 text-muted-foreground flex items-start gap-2 rounded-lg border p-3 text-xs leading-relaxed">
           <IconBook className="mt-0.5 size-3.5 shrink-0" />
-          Documents stay in the local SQLite database. Nothing is uploaded to a
+          Documents stay in your MongoDB workspace. Nothing is uploaded to a
           third party unless you configure an embedding server.
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
-import { db, type ChunkRow, type DocumentRow } from '../db'
+import { requireAuth, type AuthEnv } from '../auth'
+import { getDb, type ChunkDoc, type DocumentDoc } from '../db'
 import {
   chunkText,
   embedTexts,
@@ -7,7 +8,8 @@ import {
   searchChunks,
 } from '../rag'
 
-const knowledge = new Hono()
+const knowledge = new Hono<AuthEnv>()
+knowledge.use('*', requireAuth)
 
 const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
 const TEXT_EXTENSIONS = new Set([
@@ -42,14 +44,14 @@ const TEXT_EXTENSIONS = new Set([
   'log',
 ])
 
-function toDocument(row: DocumentRow & { chunk_count?: number }) {
+function toDocument(row: DocumentDoc, chunkCount: number) {
   return {
-    id: row.id,
+    id: row._id,
     name: row.name,
     mime: row.mime,
     size: row.size,
-    chunkCount: row.chunk_count ?? 0,
-    createdAt: row.created_at,
+    chunkCount,
+    createdAt: row.createdAt,
   }
 }
 
@@ -67,23 +69,37 @@ function isTextFile(name: string, mime: string): boolean {
   return TEXT_EXTENSIONS.has(extension)
 }
 
-knowledge.get('/documents', (c) => {
-  const rows = db
-    .prepare(
-      `SELECT d.*, COUNT(c.id) AS chunk_count
-       FROM documents d
-       LEFT JOIN chunks c ON c.document_id = d.id
-       GROUP BY d.id
-       ORDER BY d.created_at DESC`,
-    )
-    .all() as Array<DocumentRow & { chunk_count: number }>
+knowledge.get('/documents', async (c) => {
+  const userId = c.get('user').id
+  const database = getDb()
+  const [rows, counts] = await Promise.all([
+    database
+      .collection<DocumentDoc>('documents')
+      .find({ userId })
+      .sort({ createdAt: -1 })
+      .toArray(),
+    database
+      .collection<ChunkDoc>('chunks')
+      .aggregate<{ _id: string; count: number }>([
+        { $match: { userId } },
+        { $group: { _id: '$documentId', count: { $sum: 1 } } },
+      ])
+      .toArray(),
+  ])
+  const countByDocument = new Map(
+    counts.map((entry) => [entry._id, entry.count]),
+  )
+
   return c.json({
-    documents: rows.map(toDocument),
+    documents: rows.map((row) =>
+      toDocument(row, countByDocument.get(row._id) ?? 0),
+    ),
     embeddings: embeddingsEnabled(),
   })
 })
 
 knowledge.post('/documents', async (c) => {
+  const userId = c.get('user').id
   const contentType = c.req.header('content-type') ?? ''
   let name = ''
   let content = ''
@@ -155,54 +171,50 @@ knowledge.post('/documents', async (c) => {
     .join('')
     .slice(0, 200)
 
-  const insert = db.transaction(() => {
-    db.prepare(
-      `INSERT INTO documents (id, name, mime, size, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(id, safeName, mime, content.length, now)
-
-    const insertChunk = db.prepare(
-      `INSERT INTO chunks
-        (id, document_id, document_name, ordinal, content, embedding, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    const insertFts = db.prepare(
-      `INSERT INTO chunks_fts (content, chunk_id, document_id)
-       VALUES (?, ?, ?)`,
-    )
-
-    chunks.forEach((chunk, ordinal) => {
-      const chunkId = crypto.randomUUID()
-      insertChunk.run(
-        chunkId,
-        id,
-        safeName,
-        ordinal,
-        chunk,
-        embeddings[ordinal] ? JSON.stringify(embeddings[ordinal]) : null,
-        now,
-      )
-      insertFts.run(chunk, chunkId, id)
-    })
+  const database = getDb()
+  await database.collection<DocumentDoc>('documents').insertOne({
+    _id: id,
+    userId,
+    name: safeName,
+    mime,
+    size: content.length,
+    createdAt: now,
   })
-  insert()
 
-  const row = db
-    .prepare('SELECT * FROM documents WHERE id = ?')
-    .get(id) as DocumentRow
-  return c.json(
-    toDocument({ ...row, chunk_count: chunks.length }),
-    201,
+  await database.collection<ChunkDoc>('chunks').insertMany(
+    chunks.map((chunk, ordinal) => ({
+      _id: crypto.randomUUID(),
+      userId,
+      documentId: id,
+      documentName: safeName,
+      ordinal,
+      content: chunk,
+      embedding: embeddings[ordinal] ?? null,
+      createdAt: now,
+    })),
   )
+
+  const document: DocumentDoc = {
+    _id: id,
+    userId,
+    name: safeName,
+    mime,
+    size: content.length,
+    createdAt: now,
+  }
+  return c.json(toDocument(document, chunks.length), 201)
 })
 
-knowledge.delete('/documents/:id', (c) => {
-  const id = c.req.param('id')
-  const remove = db.transaction(() => {
-    db.prepare('DELETE FROM chunks_fts WHERE document_id = ?').run(id)
-    db.prepare('DELETE FROM documents WHERE id = ?').run(id)
-  })
-  remove()
+knowledge.delete('/documents/:id', async (c) => {
+  const userId = c.get('user').id
+  const documentId = c.req.param('id')
+  const database = getDb()
+  await Promise.all([
+    database.collection<ChunkDoc>('chunks').deleteMany({ userId, documentId }),
+    database
+      .collection<DocumentDoc>('documents')
+      .deleteOne({ _id: documentId, userId }),
+  ])
   return c.body(null, 204)
 })
 
@@ -215,7 +227,11 @@ knowledge.post('/search', async (c) => {
   }
   const query = body.query?.trim()
   if (!query) return c.json({ chunks: [] })
-  const chunks = await searchChunks(query, body.limit ?? 5)
+  const chunks = await searchChunks(
+    c.get('user').id,
+    query,
+    body.limit ?? 5,
+  )
   return c.json({
     chunks: chunks.map((chunk) => ({
       ...chunk,
@@ -224,15 +240,15 @@ knowledge.post('/search', async (c) => {
   })
 })
 
-knowledge.get('/chunks/:id', (c) => {
-  const row = db
-    .prepare('SELECT * FROM chunks WHERE id = ?')
-    .get(c.req.param('id')) as ChunkRow | undefined
+knowledge.get('/chunks/:id', async (c) => {
+  const row = await getDb()
+    .collection<ChunkDoc>('chunks')
+    .findOne({ _id: c.req.param('id'), userId: c.get('user').id })
   if (!row) return c.json({ error: 'Chunk not found' }, 404)
   return c.json({
-    id: row.id,
-    documentId: row.document_id,
-    documentName: row.document_name,
+    id: row._id,
+    documentId: row.documentId,
+    documentName: row.documentName,
     content: row.content,
     ordinal: row.ordinal,
   })

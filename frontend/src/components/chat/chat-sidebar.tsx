@@ -1,6 +1,7 @@
 import {
   IconLayoutSidebar,
   IconLayoutSidebarLeftCollapse,
+  IconLogout,
   IconMessage,
   IconPlus,
   IconTrash,
@@ -10,6 +11,7 @@ import {
   ThreadListPrimitive,
   useAuiState,
 } from '@assistant-ui/react'
+import { useAuthStore } from '@/lib/auth'
 import { useModelsStore } from '@/lib/models-store'
 import { modelLabel } from '@/lib/llama/models'
 import { usedContextTokens, formatTokenCount } from '@/lib/context-usage'
@@ -53,6 +55,8 @@ export function ChatSidebar({
 }: ChatSidebarProps) {
   const modelId = useSettingsStore((state) => state.model)
   const systemPrompt = useSettingsStore((state) => state.systemPrompt)
+  const user = useAuthStore((state) => state.user)
+  const logout = useAuthStore((state) => state.logout)
   const messages = useAuiState((state) => state.thread.messages)
   const models = useModelsStore((state) => state.models)
   const model = models.find((entry) => entry.id === modelId)
@@ -93,6 +97,17 @@ export function ChatSidebar({
         >
           <IconLayoutSidebar className="size-4" />
         </button>
+        {user && (
+          <button
+            type="button"
+            onClick={() => void logout()}
+            aria-label="Sign out"
+            title={`Sign out ${user.email}`}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-10 items-center justify-center rounded-2xl transition-colors"
+          >
+            <IconLogout className="size-4" />
+          </button>
+        )}
         <div
           role="progressbar"
           aria-label="Context window used"
@@ -150,7 +165,7 @@ export function ChatSidebar({
   return (
     <ThreadListPrimitive.Root className="bg-sidebar text-sidebar-foreground flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between border-b px-3">
-        <span className="text-sm font-semibold tracking-tight">Chats</span>
+        <span className="text-sm font-semibold tracking-tight">C</span>
         {onToggle && (
           <button
             type="button"
@@ -187,6 +202,25 @@ export function ChatSidebar({
       </div>
 
       <div className="bg-sidebar shrink-0 border-t px-3 py-3">
+        {user && (
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span
+              className="text-muted-foreground truncate text-[11px]"
+              title={user.email}
+            >
+              {user.email}
+            </span>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              aria-label="Sign out"
+              title="Sign out"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
+            >
+              <IconLogout className="size-3.5" />
+            </button>
+          </div>
+        )}
         <div className="text-muted-foreground/70 mb-2 truncate text-[11px]">
           {model ? modelLabel(model) : 'No model selected'}
         </div>

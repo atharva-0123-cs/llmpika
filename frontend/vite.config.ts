@@ -9,7 +9,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: process.env.PIKA_API_URL ?? 'http://localhost:8787',
+        target: process.env.PIKA_API_URL ?? 'http://localhost:8788',
         changeOrigin: true,
       },
     },

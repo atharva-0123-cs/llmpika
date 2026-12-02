@@ -343,9 +343,9 @@ export function SettingsDialog() {
         </LayoutGroup>
 
         <div className="bg-muted/40 text-muted-foreground shrink-0 rounded-lg border px-3 py-2 text-xs leading-relaxed">
-          Chats, knowledge, and memories are stored in PIKA&apos;s local SQLite
-          database. API keys are encrypted in this browser and sent only to the
-          selected model server.
+          Chats, knowledge, and memories are stored in your MongoDB workspace and
+          scoped to your account with JWT sessions. API keys are encrypted in
+          this browser and sent only to the selected model server.
         </div>
 
         <div className="-me-2 min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto pe-2">

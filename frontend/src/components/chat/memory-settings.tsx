@@ -159,7 +159,7 @@ export function MemorySettings({
 
         <div className="bg-muted/40 text-muted-foreground flex items-start gap-2 rounded-lg border p-3 text-xs leading-relaxed">
           <IconBrain className="mt-0.5 size-3.5 shrink-0" />
-          Memories are stored in the local SQLite database. Pinned memories are
+          Memories are stored in your MongoDB workspace. Pinned memories are
           always considered; the rest are matched to your message.
         </div>
       </div>

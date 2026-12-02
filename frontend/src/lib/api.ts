@@ -1,3 +1,4 @@
+import { clearAuthToken, getAuthToken } from './auth-token'
 import { httpStatusMessage } from './http-errors'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
@@ -24,6 +25,10 @@ export async function api<T>(
   ) {
     headers.set('content-type', 'application/json')
   }
+  const token = getAuthToken()
+  if (token && !headers.has('authorization')) {
+    headers.set('authorization', `Bearer ${token}`)
+  }
 
   let response: Response
   try {
@@ -33,6 +38,13 @@ export async function api<T>(
       'Backend is offline. Start it with pnpm dev:api or run the Docker image.',
       0,
     )
+  }
+
+  if (response.status === 401) {
+    clearAuthToken()
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('pika:unauthorized'))
+    }
   }
 
   if (!response.ok) {

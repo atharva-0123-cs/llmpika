@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { AuthGate } from '@/components/auth/auth-gate'
 import { ChatShell } from '@/components/chat/chat-shell'
 import { ThemeSync } from '@/components/theme-sync'
 import { useModelsStore } from '@/lib/models-store'
@@ -24,10 +25,10 @@ function App() {
   ])
 
   return (
-    <>
+    <AuthGate>
       <ThemeSync />
       <ChatShell />
-    </>
+    </AuthGate>
   )
 }
 

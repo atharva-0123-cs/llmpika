@@ -1,4 +1,4 @@
-import { db, type ChunkRow } from './db'
+import { getDb, type ChunkDoc } from './db'
 
 const STOP_WORDS = new Set([
   'a',
@@ -103,12 +103,6 @@ export function chunkText(
   return chunks
 }
 
-function toFtsQuery(query: string): string {
-  const tokens = [...new Set(tokenize(query))].slice(0, 24)
-  if (tokens.length === 0) return ''
-  return tokens.map((token) => `"${token.replace(/"/g, '""')}"`).join(' OR ')
-}
-
 export function cosine(a: number[], b: number[]): number {
   if (a.length === 0 || a.length !== b.length) return 0
   let dot = 0
@@ -174,41 +168,42 @@ export async function embedTexts(texts: string[]): Promise<number[][] | null> {
   }
 }
 
-function lexicalSearch(query: string, limit: number): RagChunk[] {
-  const match = toFtsQuery(query)
-  if (!match) return []
+async function lexicalSearch(
+  userId: string,
+  query: string,
+  limit: number,
+): Promise<RagChunk[]> {
+  const tokens = [...new Set(tokenize(query))].slice(0, 24)
+  if (tokens.length === 0) return []
 
-  try {
-    const rows = db
-      .prepare(
-        `SELECT c.id, c.document_id, c.document_name, c.content,
-                bm25(chunks_fts) AS rank
-         FROM chunks_fts
-         JOIN chunks c ON c.id = chunks_fts.chunk_id
-         WHERE chunks_fts MATCH ?
-         ORDER BY rank
-         LIMIT ?`,
+  const rows = await getDb()
+    .collection<ChunkDoc>('chunks')
+    .find({ userId })
+    .limit(2000)
+    .toArray()
+
+  return rows
+    .map((row) => {
+      const text = row.content.toLowerCase()
+      const hits = tokens.reduce(
+        (count, token) => count + (text.includes(token) ? 1 : 0),
+        0,
       )
-      .all(match, limit) as Array<
-      Pick<ChunkRow, 'id' | 'document_id' | 'document_name' | 'content'> & {
-        rank: number
+      return {
+        id: row._id,
+        documentId: row.documentId,
+        documentName: row.documentName,
+        content: row.content,
+        score: hits,
       }
-    >
-
-    return rows.map((row) => ({
-      id: row.id,
-      documentId: row.document_id,
-      documentName: row.document_name,
-      content: row.content,
-      score: -row.rank,
-    }))
-  } catch (error) {
-    console.warn('[pika] lexical search failed:', error)
-    return []
-  }
+    })
+    .filter((chunk) => chunk.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
 }
 
 async function vectorSearch(
+  userId: string,
   query: string,
   limit: number,
 ): Promise<RagChunk[]> {
@@ -216,38 +211,33 @@ async function vectorSearch(
   const queryVectors = await embedTexts([query])
   if (!queryVectors?.[0]) return []
 
-  const rows = db
-    .prepare('SELECT * FROM chunks WHERE embedding IS NOT NULL')
-    .all() as ChunkRow[]
+  const rows = await getDb()
+    .collection<ChunkDoc>('chunks')
+    .find({ userId, embedding: { $ne: null } })
+    .limit(5000)
+    .toArray()
   if (rows.length === 0) return []
 
   return rows
-    .map((row) => {
-      let embedding: number[] = []
-      try {
-        embedding = JSON.parse(row.embedding ?? '[]') as number[]
-      } catch {
-        embedding = []
-      }
-      return {
-        id: row.id,
-        documentId: row.document_id,
-        documentName: row.document_name,
-        content: row.content,
-        score: cosine(queryVectors[0]!, embedding),
-      }
-    })
+    .map((row) => ({
+      id: row._id,
+      documentId: row.documentId,
+      documentName: row.documentName,
+      content: row.content,
+      score: cosine(queryVectors[0]!, row.embedding ?? []),
+    }))
     .filter((chunk) => chunk.score > 0.05)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
 }
 
 export async function searchChunks(
+  userId: string,
   query: string,
   limit = 5,
 ): Promise<RagChunk[]> {
   const safeLimit = Math.min(Math.max(limit, 1), 20)
-  const vectorResults = await vectorSearch(query, safeLimit)
+  const vectorResults = await vectorSearch(userId, query, safeLimit)
   if (vectorResults.length > 0) return vectorResults
-  return lexicalSearch(query, safeLimit)
+  return lexicalSearch(userId, query, safeLimit)
 }

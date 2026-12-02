@@ -2,87 +2,47 @@
 
 ## Project
 
-PIKA is a local-first AI chat app with a Pokémon pet companion.
-
-- Frontend: React 19, TypeScript, Vite, Tailwind CSS, assistant-ui, Zustand.
-- Backend: Hono (`server/`) served by `@hono/node-server`.
-- Database: SQLite via `better-sqlite3`, WAL mode, FTS5 for local RAG.
-- The browser calls the llama.cpp / OpenAI-compatible model server directly.
-  Hono handles thread history, knowledge, memories, and optional embeddings.
-- Model server settings and API keys stay in browser localStorage; chats,
-  knowledge, and memories live in SQLite.
+- pnpm workspace: `frontend/` (React 19, Vite, Tailwind, assistant-ui, Zustand) and `backend/` (Hono + native MongoDB driver).
+- The browser calls llama.cpp / OpenAI-compatible model servers directly. The backend stores accounts, sessions, threads, memories, and knowledge; never move model credentials server-side.
+- MongoDB is required. Indexes are created idempotently in `backend/src/db.ts`; there is no migration framework, so schema changes must work with existing data.
 
 ## Commands
 
-```bash
-pnpm install
-pnpm dev          # Vite :5173 + Hono API :8787
-pnpm dev:web      # Vite only
-pnpm dev:api      # Hono API only
-pnpm build        # typecheck + build web and server bundle
-pnpm start        # run dist-server/index.js
-pnpm test         # Vitest
-pnpm lint         # Oxlint
-docker compose up --build
-```
+- Setup: `pnpm install`; MongoDB must be reachable at `PIKA_MONGO_URI` (default `mongodb://localhost:27017`). `docker compose up -d mongo` starts one.
+- Dev with hot reload: `pnpm dev` starts Vite :5173 and Hono :8788. Use `pnpm dev:web` / `pnpm dev:api` for one side.
+- Dev in Docker with hot reload: `docker compose -f docker-compose.dev.yml up --build`. Stop it with the same `-f docker-compose.dev.yml down`. Do not run it alongside `docker compose up` (same ports).
+- Production-style Docker: `docker compose up --build` runs nginx frontend :5173, backend :8788, and MongoDB :27017. The images are static builds, so there is no hot reload.
+- Verify before finishing: `pnpm build && pnpm test`. Also run `pnpm lint`, but it already emits non-blocking React warnings; do not add new errors.
+- There are no backend, UI, or e2e tests. Verify API changes with `curl http://localhost:8788/api/...` or in the app.
+- Focused test: `pnpm --filter @pika/frontend exec vitest run src/lib/llama/sse.test.ts -t "test name"`.
+- `pnpm start` runs only the built backend; the frontend is served separately (nginx in Docker).
 
-Focused test:
+## Architecture notes
 
-```bash
-pnpm exec vitest run src/lib/llama/sse.test.ts -t "test name"
-```
+- Vite proxies `/api` to `PIKA_API_URL` (default `http://localhost:8788`). Docker nginx proxies `/api` to the `backend` service.
+- Auth is JWT plus a MongoDB `sessions` record; `requireAuth` verifies the live session on every authenticated request. Always derive the user id from `c.get('user').id` and never from the client. Scope every data query by that id.
+- Non-auth routers call `requireAuth` at router level; keep that when adding routes.
+- Preserve localStorage keys: `llama-chat-settings` (version 5), `cola-pet`, and `pika-auth-token`. `frontend/src/lib/api.ts` attaches the JWT and emits `pika:unauthorized` on 401; `AuthGate` clears the local session in response.
+- `frontend/src/lib/chat-history.ts` maps assistant-ui thread ids directly to server `remoteId`; the thread/message API is upsert-oriented.
+- RAG must work without embeddings: lexical MongoDB token search is the required fallback, and embedding failures fall back silently. Knowledge uploads are text-like files up to 4 MB.
+- The local model URL defaults from `VITE_LLAMA_BASE_URL`; the checked-in fallback is a LAN IP. Model servers are called from the browser, so they must allow CORS.
+- Backend Docker externalizes `mongodb`, so the runtime image keeps pnpm's root and `backend/node_modules` layout. Do not flatten it to a single `node_modules`.
+- The root `.env` is read by Docker Compose only. `pnpm dev`/tsx does not auto-load it; export variables in the shell for local overrides.
 
-Run `pnpm build && pnpm test` before finishing. `pnpm test` covers pure frontend
-modules only; there are no Hono, UI, or e2e tests, so verify API changes with
-`curl http://localhost:8787/api/...` or in the app. `pnpm lint` currently emits
-non-blocking React warnings; do not introduce new errors.
+## Key files
 
-## Architecture / Quirks
-
-- `pnpm dev` runs Vite and Hono together; Vite proxies `/api` to
-  `PIKA_API_URL` (default `http://localhost:8787`). Production serves `dist/`
-  and the API from one process on `PIKA_PORT` (default `8787`).
-- Settings persist under localStorage key `llama-chat-settings` (version 5);
-  pet state persists under `cola-pet`. Preserve these keys or add migrations.
-- The local model URL defaults from `VITE_LLAMA_BASE_URL`; the checked-in
-  fallback is a LAN IP. Model servers are called from the browser, so they must
-  be reachable from the browser and allow CORS.
-- SQLite schema is created idempotently in `server/db.ts`; there is no migration
-  framework. Schema changes must also handle existing databases.
-- `src/lib/chat-history.ts` bridges assistant-ui threads to the server using
-  remote thread IDs directly. The thread/message API is upsert-oriented.
-- RAG must remain usable without embeddings; FTS5 is the fallback. Embedding
-  failures fall back silently to lexical search. Knowledge uploads are
-  text-like files up to 4 MB (no PDF/DOCX parsing).
-- Docker uses Node 22 and persists the database at `/data/pika.db`; the Compose
-  volume is `pika-data`.
-
-## Layout
-
-- `src/components/chat/` — chat UI, settings, knowledge/memory panels.
-- `src/components/pets/` — draggable Pokémon pet layer.
-- `src/lib/llama/` — model clients, SSE parsing, prompt assembly.
-- `src/lib/chat-history.ts` — assistant-ui thread/history adapter.
-- `src/lib/settings-store.ts` — persisted model and feature settings.
-- `src/lib/context-sources.ts` — RAG/memory prompt and search metadata.
-- `server/index.ts` — Hono app, static hosting, health check.
-- `server/db.ts` — SQLite schema and row types.
-- `server/routes/` — threads, memories, knowledge APIs.
-- `server/rag.ts` — chunking, FTS5 retrieval, optional embeddings.
-- `Dockerfile`, `docker-compose.yml` — production image and persistent volume.
+- `backend/src/index.ts` (routes, CORS, startup), `db.ts` (collections/indexes), `auth.ts` (scrypt, JWT, sessions), `rag.ts`.
+- `frontend/src/lib/auth.ts` / `auth-token.ts`, `api.ts`, `chat-history.ts`, `settings-store.ts`.
+- `frontend/nginx.conf`, `docker-compose.yml`, `docker-compose.dev.yml`, `backend/Dockerfile`.
 
 ## Conventions
 
 - Keep model/API credentials client-side; never log or persist them server-side.
-- Keep the backend usable without embeddings; FTS5 is the required fallback.
-- Match existing UI patterns (shadcn/Base UI, Tabler icons, motion animations).
+- Keep the backend usable without embeddings.
+- Match existing UI patterns (shadcn/Base UI, Tabler icons, motion).
 - Do not add comments unless they explain non-obvious behavior.
 - Do not commit unless explicitly asked.
 
-## Temporary Files
+## Temporary files
 
-- Use `/tmp/opencode/` for temporary scripts, screenshots, test databases, and
-  generated artifacts.
-- Always remove temporary files after they are no longer needed.
-- Do not leave test scripts, images, SQLite databases, or logs in `/tmp/opencode/`.
-- Never put temporary artifacts inside the project or commit them.
+- Use `/tmp/opencode/` and clean up. Never leave test artifacts in the repo.

@@ -1,20 +1,56 @@
 services:
-  pika:
-    build: .
-    image: pika:local
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
     ports:
-      - "8787:8787"
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: pika-backend:local
+    restart: unless-stopped
+    ports:
+      - "8788:8788"
     environment:
-      PIKA_DB_PATH: /data/pika.db
+      NODE_ENV: production
+      PIKA_PORT: "8788"
+      PIKA_HOST: 0.0.0.0
+      PIKA_MONGO_URI: mongodb://mongo:27017
+      PIKA_MONGO_DB: pika
+      PIKA_JWT_SECRET: ${PIKA_JWT_SECRET:-change-me-in-production}
+      PIKA_JWT_EXPIRES_SECONDS: ${PIKA_JWT_EXPIRES_SECONDS:-604800}
+      PIKA_CORS_ORIGIN: ${PIKA_CORS_ORIGIN:-http://localhost:5173}
       # Optional semantic retrieval using an OpenAI-compatible embeddings server.
       # PIKA_EMBEDDING_BASE_URL: http://host.docker.internal:8080/v1
       # PIKA_EMBEDDING_MODEL: nomic-embed-text
       # PIKA_EMBEDDING_API_KEY: ""
-    volumes:
-      - pika-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: pika-frontend:local
     restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_started
 
 volumes:
-  pika-data:
+  mongo-data:

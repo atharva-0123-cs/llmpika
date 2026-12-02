@@ -2,7 +2,7 @@ import type { LlamaModel } from './types'
 import { networkErrorMessage, responseHttpError } from '../http-errors'
 
 export const DEFAULT_BASE_URL = (
-  import.meta.env.VITE_LLAMA_BASE_URL || 'http://10.165.167.210:8080/v1'
+  import.meta.env.VITE_LLAMA_BASE_URL || 'http://oppo:8080/v1'
 ).replace(/\/+$/, '')
 
 export function normalizeBaseUrl(baseUrl: string): string {

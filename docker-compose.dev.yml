@@ -1,0 +1,79 @@
+name: pika-dev
+
+x-dev-volumes: &dev-volumes
+  - .:/app
+  - pika-node-modules:/app/node_modules
+  - pika-frontend-node-modules:/app/frontend/node_modules
+  - pika-backend-node-modules:/app/backend/node_modules
+
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  deps:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: pika-dev:local
+    working_dir: /app
+    command: pnpm install --frozen-lockfile --store-dir /pnpm-store
+    volumes:
+      - .:/app
+      - pika-node-modules:/app/node_modules
+      - pika-frontend-node-modules:/app/frontend/node_modules
+      - pika-backend-node-modules:/app/backend/node_modules
+      - pika-pnpm-store:/pnpm-store
+    restart: "no"
+
+  backend:
+    image: pika-dev:local
+    working_dir: /app
+    command: pnpm --filter @pika/backend dev
+    environment:
+      NODE_ENV: development
+      PIKA_PORT: "8788"
+      PIKA_HOST: 0.0.0.0
+      PIKA_MONGO_URI: mongodb://mongo:27017
+      PIKA_MONGO_DB: pika
+      PIKA_JWT_SECRET: ${PIKA_JWT_SECRET:-dev-secret-change-me}
+      PIKA_CORS_ORIGIN: http://localhost:5173
+    volumes: *dev-volumes
+    ports:
+      - "8788:8788"
+    depends_on:
+      deps:
+        condition: service_completed_successfully
+      mongo:
+        condition: service_healthy
+
+  frontend:
+    image: pika-dev:local
+    working_dir: /app
+    command: pnpm --filter @pika/frontend dev -- --host 0.0.0.0 --port 5173
+    environment:
+      PIKA_API_URL: http://backend:8788
+    volumes: *dev-volumes
+    ports:
+      - "5173:5173"
+    depends_on:
+      deps:
+        condition: service_completed_successfully
+      backend:
+        condition: service_started
+
+volumes:
+  mongo-data:
+  pika-node-modules:
+  pika-frontend-node-modules:
+  pika-backend-node-modules:
+  pika-pnpm-store:
