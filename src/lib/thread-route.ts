@@ -1,10 +1,10 @@
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { validate as validateUuid } from 'uuid'
+
 const LEGACY_THREAD_ID_PATTERN = /^__LOCALID_[0-9a-z]+$/i
 const THREAD_HASH_PATTERN = /^#\/chat\/([^/?#]+)\/?$/
 
 export function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value)
+  return validateUuid(value)
 }
 
 export function isThreadId(value: string): boolean {

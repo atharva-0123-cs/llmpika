@@ -6,10 +6,54 @@ import type {
   ThreadListResponse,
   ThreadMessagesResponse,
   ThreadMetadata,
+  ThreadSearchResponse,
+  ThreadSearchResult,
 } from '../types'
 import { asString, isJsonObject, readJsonObject } from '../validation'
 
 const threads = new Hono()
+const MAX_SEARCH_LIMIT = 50
+
+function likePattern(value: string): string {
+  return `%${value.replace(/[!%_]/g, '!$&')}%`
+}
+
+function messageSearchText(raw: string): { role?: 'user' | 'assistant'; text: string } | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!isJsonObject(parsed)) return null
+
+  const role =
+    parsed.role === 'user' || parsed.role === 'assistant' ? parsed.role : undefined
+  let text = ''
+  if (typeof parsed.content === 'string') {
+    text = parsed.content
+  } else if (Array.isArray(parsed.content)) {
+    text = parsed.content
+      .map((part) =>
+        isJsonObject(part) && part.type === 'text' && typeof part.text === 'string'
+          ? part.text
+          : '',
+      )
+      .filter(Boolean)
+      .join('\n')
+  }
+  const trimmed = text.replace(/\s+/g, ' ').trim()
+  if (!trimmed) return role ? { role, text: '' } : null
+  return { ...(role ? { role } : {}), text: trimmed }
+}
+
+function makeSnippet(text: string, query: string): string {
+  const index = text.toLowerCase().indexOf(query.toLowerCase())
+  if (index === -1) return text.slice(0, 160)
+  const start = Math.max(0, index - 70)
+  const end = Math.min(text.length, index + query.length + 90)
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
+}
 
 function parseCustom(raw: string | null): JsonObject | undefined {
   if (!raw) return undefined
@@ -43,6 +87,80 @@ threads.get('/', (c) => {
     .all() as ThreadRow[]
   const response: ThreadListResponse = {
     threads: rows.map(toMetadata),
+  }
+  return c.json(response)
+})
+
+threads.get('/search', (c) => {
+  const query = (c.req.query('q') ?? '').trim()
+  if (!query) {
+    const response: ThreadSearchResponse = { results: [] }
+    return c.json(response)
+  }
+
+  const rawLimit = Number(c.req.query('limit') ?? 20)
+  const limit = Number.isFinite(rawLimit)
+    ? Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(rawLimit)))
+    : 20
+  const queryLower = query.toLowerCase()
+  const escapedVariants = [...new Set([query, JSON.stringify(query).slice(1, -1)])]
+  const patterns = escapedVariants.map(likePattern)
+  const matches = new Map<string, { result: ThreadSearchResult; ts: number }>()
+
+  const titleRows = db
+    .prepare(
+      `SELECT * FROM threads
+       WHERE title LIKE ? ESCAPE '!'
+       ORDER BY COALESCE(last_message_at, updated_at) DESC`,
+    )
+    .all(likePattern(query)) as ThreadRow[]
+  for (const row of titleRows) {
+    matches.set(row.id, {
+      result: { ...toMetadata(row), matchedIn: 'title' },
+      ts: row.last_message_at ?? row.updated_at,
+    })
+  }
+
+  const messageClause = patterns
+    .map(() => "m.content LIKE ? ESCAPE '!'")
+    .join(' OR ')
+  const candidateRows = db
+    .prepare(
+      `SELECT t.*, m.content AS message_content
+       FROM messages m
+       JOIN threads t ON t.id = m.thread_id
+       WHERE ${messageClause}
+       ORDER BY m.created_at DESC, m.rowid DESC`,
+    )
+    .all(...patterns) as Array<ThreadRow & { message_content: string }>
+
+  for (const row of candidateRows) {
+    const parsed = messageSearchText(row.message_content)
+    if (!parsed?.text || !parsed.text.toLowerCase().includes(queryLower)) continue
+    const existing = matches.get(row.id)
+    if (existing) {
+      if (!existing.result.snippet) {
+        existing.result.snippet = makeSnippet(parsed.text, query)
+        if (parsed.role) existing.result.role = parsed.role
+      }
+      continue
+    }
+    matches.set(row.id, {
+      ts: row.last_message_at ?? row.updated_at,
+      result: {
+        ...toMetadata(row),
+        matchedIn: 'message',
+        snippet: makeSnippet(parsed.text, query),
+        ...(parsed.role ? { role: parsed.role } : {}),
+      },
+    })
+  }
+
+  const response: ThreadSearchResponse = {
+    results: [...matches.values()]
+      .sort((a, b) => b.ts - a.ts)
+      .slice(0, limit)
+      .map((match) => match.result),
   }
   return c.json(response)
 })

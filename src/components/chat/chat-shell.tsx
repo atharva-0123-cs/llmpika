@@ -7,6 +7,7 @@ import {
   useRemoteThreadListRuntime,
 } from '@assistant-ui/react'
 import { Thread } from '@/components/assistant-ui/elements/thread.aui'
+import { ChatSearchDialog } from '@/components/chat/chat-search-dialog'
 import { ChatHeader } from '@/components/chat/chat-header'
 import { ChatSidebar } from '@/components/chat/chat-sidebar'
 import { ChatWelcome } from '@/components/chat/chat-welcome'
@@ -39,6 +40,7 @@ export function ChatShell() {
   const theme = useSettingsStore((state) => state.theme)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const { threadId, onThreadIdChange } = useThreadRoute()
   const runtime = useRemoteThreadListRuntime({
     runtimeHook: useChatRuntime,
@@ -90,6 +92,7 @@ export function ChatShell() {
             <ChatSidebar
               onNavigate={closeSidebar}
               onToggle={toggleSidebar}
+              onOpenSearch={() => setSearchOpen(true)}
               collapsed={sidebarCollapsed}
             />
           </div>
@@ -107,6 +110,7 @@ export function ChatShell() {
         </div>
       </div>
       <PetLayer />
+      <ChatSearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       <AttachmentErrorToaster />
       <Toaster
         theme={theme}

@@ -6,6 +6,7 @@ import type {
 import { getSelectedModel } from '@/lib/models-store'
 import { supportsVision } from '@/lib/llama/models'
 import { clipText } from '@/lib/llama/messages'
+import { v4 as uuidv4 } from 'uuid'
 
 const MAX_TEXT_BYTES = 1024 * 1024
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -144,7 +145,7 @@ export class LlamaAttachmentAdapter implements AttachmentAdapter {
         throw new Error(`${file.name} is larger than 8 MB.`)
       }
       return {
-        id: crypto.randomUUID(),
+        id: uuidv4(),
         type: 'image',
         name: file.name,
         contentType: file.type || 'image/*',
@@ -162,7 +163,7 @@ export class LlamaAttachmentAdapter implements AttachmentAdapter {
     }
 
     return {
-      id: crypto.randomUUID(),
+      id: uuidv4(),
       type: 'document',
       name: file.name,
       contentType: file.type || 'text/plain',

@@ -24,9 +24,10 @@ import {
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { MessageStats } from "@/components/chat/message-stats";
-import { RagSources } from "@/components/chat/rag-sources";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { skipThinking } from "@/lib/llama/chat-model-adapter";
+import { useSettingsStore } from "@/lib/settings-store";
 import { cn } from "@/lib/utils";
 import {
   ActionBarMorePrimitive,
@@ -60,6 +61,7 @@ import {
   IconDots,
   IconPencil,
   IconPhone,
+  IconPlayerSkipForward,
   IconRefresh,
   IconSquare,
   IconPlayerPlay,
@@ -107,6 +109,25 @@ const reasoningDuration = (timing: ThreadGroupPart["timing"]) =>
   timing?.completedAt === undefined
     ? undefined
     : Math.round((timing.completedAt - timing.startedAt) / 1000);
+
+const SkipThinkingButton: FC<{ active: boolean }> = ({ active }) => {
+  const provider = useSettingsStore((state) => state.provider);
+  const messageId = useAuiState((state) => state.message.id);
+  if (!active || provider !== "local") return null;
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      onClick={() => skipThinking(messageId)}
+      className="text-muted-foreground hover:text-foreground h-6 gap-1 px-1.5 text-xs"
+    >
+      <IconPlayerSkipForward className="size-3.5" />
+      Skip
+    </Button>
+  );
+};
 
 /**
  * Optional component overrides for the thread. `AssistantMessage` and
@@ -637,10 +658,13 @@ const AssistantMessage: FC = () => {
                 const running = part.status.type === "running";
                 return (
                   <ReasoningRoot streaming={running}>
-                    <ReasoningTrigger
-                      active={running}
-                      duration={reasoningDuration(part.timing)}
-                    />
+                    <div className="flex items-center gap-2">
+                      <ReasoningTrigger
+                        active={running}
+                        duration={reasoningDuration(part.timing)}
+                      />
+                      <SkipThinkingButton active={running} />
+                    </div>
                     <ReasoningContent aria-busy={running}>
                       <ReasoningText>{children}</ReasoningText>
                     </ReasoningContent>
@@ -682,7 +706,6 @@ const AssistantMessage: FC = () => {
             }
           }}
         </MessagePrimitive.GroupedParts>
-        <RagSources />
         <MessageError />
       </div>
 

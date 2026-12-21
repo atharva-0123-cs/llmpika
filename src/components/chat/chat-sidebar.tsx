@@ -3,6 +3,7 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconMessage,
   IconPlus,
+  IconSearch,
   IconTrash,
 } from '@tabler/icons-react'
 import {
@@ -12,6 +13,7 @@ import {
 } from '@assistant-ui/react'
 import { useModelsStore } from '@/lib/models-store'
 import { modelLabel } from '@/lib/llama/models'
+import { formatBinding } from '@/lib/keybindings'
 import { usedContextTokens, formatTokenCount } from '@/lib/context-usage'
 import { useSettingsStore } from '@/lib/settings-store'
 import { cn } from '@/lib/utils'
@@ -19,6 +21,7 @@ import { cn } from '@/lib/utils'
 type ChatSidebarProps = {
   onNavigate?: () => void
   onToggle?: () => void
+  onOpenSearch: () => void
   collapsed?: boolean
 }
 
@@ -49,15 +52,19 @@ function ThreadListItem({ onNavigate }: { onNavigate?: () => void }) {
 export function ChatSidebar({
   onNavigate,
   onToggle,
+  onOpenSearch,
   collapsed = false,
 }: ChatSidebarProps) {
   const modelId = useSettingsStore((state) => state.model)
   const systemPrompt = useSettingsStore((state) => state.systemPrompt)
+  const keybindings = useSettingsStore((state) => state.keybindings)
   const messages = useAuiState((state) => state.thread.messages)
   const models = useModelsStore((state) => state.models)
   const model = models.find((entry) => entry.id === modelId)
   const contextWindow = model?.contextWindow
   const usedTokens = usedContextTokens(messages, systemPrompt)
+  const searchShortcut = formatBinding(keybindings.searchChats)
+  const newChatShortcut = formatBinding(keybindings.newChat)
   const percent =
     contextWindow && contextWindow > 0
       ? Math.min(100, Math.round((usedTokens / contextWindow) * 100))
@@ -77,12 +84,21 @@ export function ChatSidebar({
         </button>
         <ThreadListPrimitive.New
           onClick={onNavigate}
-          aria-label="New chat"
-          title="New chat"
+          aria-label={`New chat (${newChatShortcut})`}
+          title={`New chat (${newChatShortcut})`}
           className="hover:bg-muted focus-visible:ring-ring/50 flex size-10 shrink-0 items-center justify-center rounded-2xl border transition-[transform,background-color,border-color] duration-150 outline-none hover:-translate-y-0.5 focus-visible:ring-2 active:translate-y-0 motion-reduce:transform-none"
         >
           <IconPlus className="size-4" />
         </ThreadListPrimitive.New>
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          aria-label={`Search chats (${searchShortcut})`}
+          title={`Search chats (${searchShortcut})`}
+          className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex size-10 shrink-0 items-center justify-center rounded-2xl transition-colors outline-none focus-visible:ring-2"
+        >
+          <IconSearch className="size-4" />
+        </button>
         <div className="bg-border my-1 h-px w-8 shrink-0" />
         <button
           type="button"
@@ -126,9 +142,7 @@ export function ChatSidebar({
               strokeWidth="3"
               strokeLinecap="round"
               strokeDasharray={2 * Math.PI * 16}
-              strokeDashoffset={
-                2 * Math.PI * 16 * (1 - (percent ?? 0) / 100)
-              }
+              strokeDashoffset={2 * Math.PI * 16 * (1 - (percent ?? 0) / 100)}
               className={cn(
                 'transition-[stroke-dashoffset] duration-500',
                 (percent ?? 0) >= 90
@@ -151,22 +165,34 @@ export function ChatSidebar({
     <ThreadListPrimitive.Root className="bg-sidebar text-sidebar-foreground flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between border-b px-3">
         <span className="text-sm font-semibold tracking-tight">Chats</span>
-        {onToggle && (
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
-            onClick={onToggle}
-            aria-label="Close chat history"
-            title="Close chat history"
-            className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-7 items-center justify-center rounded-lg transition-colors"
+            onClick={onOpenSearch}
+            aria-label={`Search chats (${searchShortcut})`}
+            title={`Search chats (${searchShortcut})`}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex size-7 items-center justify-center rounded-lg transition-colors outline-none focus-visible:ring-2"
           >
-            <IconLayoutSidebarLeftCollapse className="size-4" />
+            <IconSearch className="size-4" />
           </button>
-        )}
+          {onToggle && (
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-label="Close chat history"
+              title="Close chat history"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-7 items-center justify-center rounded-lg transition-colors"
+            >
+              <IconLayoutSidebarLeftCollapse className="size-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="shrink-0 p-2">
         <ThreadListPrimitive.New
           onClick={onNavigate}
+          title={`New chat (${newChatShortcut})`}
           className="group/new-chat hover:bg-muted focus-visible:ring-ring/50 relative flex w-full items-center gap-2 overflow-hidden rounded-lg border px-2.5 py-2 text-sm font-medium transition-[transform,background-color,border-color] duration-200 ease-out outline-none hover:translate-x-0.5 hover:-translate-y-0.5 focus-visible:ring-2 active:translate-x-0 active:translate-y-0 motion-reduce:transform-none"
         >
           <span

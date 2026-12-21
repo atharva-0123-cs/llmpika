@@ -7,6 +7,11 @@ import {
   resolveExternalBaseUrl,
   type ExternalProviderId,
 } from '@/lib/llama/providers'
+import {
+  DEFAULT_KEYBINDINGS,
+  normalizeKeybindings,
+  type Keybindings,
+} from '@/lib/keybindings'
 
 export type Theme = 'light' | 'dark' | 'system'
 export type Provider = 'local' | 'external'
@@ -23,11 +28,9 @@ export type Settings = {
   temperature: number
   maxTokens: number
   thinking: boolean
-  ragEnabled: boolean
-  ragTopK: number
-  memoryEnabled: boolean
   theme: Theme
   showTiming: boolean
+  keybindings: Keybindings
 }
 
 type SettingsState = Settings & {
@@ -47,11 +50,9 @@ export const defaultSettings: Settings = {
   temperature: 0.7,
   maxTokens: 2048,
   thinking: true,
-  ragEnabled: false,
-  ragTopK: 5,
-  memoryEnabled: true,
   theme: 'dark',
   showTiming: true,
+  keybindings: { ...DEFAULT_KEYBINDINGS },
 }
 
 export function getConnectionConfig(
@@ -79,6 +80,9 @@ export function getConnectionConfig(
 type PersistedSettings = Partial<Settings> & {
   baseUrl?: string
   apiKey?: string
+  ragEnabled?: boolean
+  ragTopK?: number
+  memoryEnabled?: boolean
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -91,22 +95,25 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'llama-chat-settings',
       storage: createSecureSettingsStorage<Settings>(),
-      version: 5,
+      version: 7,
       migrate: (persisted, version) => {
-        const state = (persisted ?? {}) as PersistedSettings
+        let state = { ...((persisted ?? {}) as PersistedSettings) }
         if (version < 2) {
           const { baseUrl, apiKey, ...rest } = state
-          return {
-            ...defaultSettings,
+          state = {
             ...rest,
             provider: 'local' as const,
             localBaseUrl: baseUrl ?? defaultSettings.localBaseUrl,
             localApiKey: apiKey ?? '',
           }
         }
+        delete state.ragEnabled
+        delete state.ragTopK
+        delete state.memoryEnabled
         return {
           ...defaultSettings,
           ...state,
+          keybindings: normalizeKeybindings(state.keybindings),
           externalProvider:
             state.externalProvider ??
             (state.externalBaseUrl ? 'custom' : DEFAULT_EXTERNAL_PROVIDER),

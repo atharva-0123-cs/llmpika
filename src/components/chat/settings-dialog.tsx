@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import {
-  IconBook,
-  IconBrain,
   IconCheck,
   IconCircleCheck,
   IconCircleX,
@@ -14,8 +12,6 @@ import {
 } from '@tabler/icons-react'
 import { LayoutGroup, motion } from 'motion/react'
 import { toast } from 'sonner'
-import { KnowledgeSettings } from '@/components/chat/knowledge-settings'
-import { MemorySettings } from '@/components/chat/memory-settings'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -56,15 +52,15 @@ import {
   type Theme,
 } from '@/lib/settings-store'
 import { cn } from '@/lib/utils'
+import { KeybindingsSettings } from './keybindings-settings'
 
-type SettingsTab = 'local' | 'external' | 'knowledge' | 'memory' | 'pet'
+type SettingsTab = 'local' | 'external' | 'pet' | 'keybindings'
 
 const tabs: { id: SettingsTab; label: string; icon: typeof IconServer2 }[] = [
   { id: 'local', label: 'Local', icon: IconServer2 },
   { id: 'external', label: 'External', icon: IconCloud },
-  { id: 'knowledge', label: 'Knowledge', icon: IconBook },
-  { id: 'memory', label: 'Memory', icon: IconBrain },
   { id: 'pet', label: 'Pet', icon: IconPaw },
+  { id: 'keybindings', label: 'Keybindings', icon: IconSettings },
 ]
 
 function currentSettings(): Settings {
@@ -81,11 +77,9 @@ function currentSettings(): Settings {
     temperature: state.temperature,
     maxTokens: state.maxTokens,
     thinking: state.thinking,
-    ragEnabled: state.ragEnabled,
-    ragTopK: state.ragTopK,
-    memoryEnabled: state.memoryEnabled,
     theme: state.theme,
     showTiming: state.showTiming,
+    keybindings : state.keybindings
   }
 }
 
@@ -286,7 +280,7 @@ export function SettingsDialog() {
         <DialogHeader className="shrink-0">
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription>
-            Connect a model server, manage knowledge and memory, and pick a pet companion.
+            Connect a model server and pick a pet companion.
           </DialogDescription>
         </DialogHeader>
 
@@ -342,9 +336,8 @@ export function SettingsDialog() {
         </LayoutGroup>
 
         <div className="bg-muted/40 text-muted-foreground shrink-0 rounded-lg border px-3 py-2 text-xs leading-relaxed">
-          Chats, knowledge, and memories are stored in PIKA&apos;s local SQLite
-          database. API keys are encrypted in this browser and sent only to the
-          selected model server.
+          Chats are stored in PIKA&apos;s local SQLite database. API keys are
+          encrypted in this browser and sent only to the selected model server.
         </div>
 
         <div className="-me-2 min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto pe-2">
@@ -596,24 +589,11 @@ export function SettingsDialog() {
           </div>
         )}
 
-        {activeTab === 'knowledge' && (
-          <KnowledgeSettings
-            enabled={draft.ragEnabled}
-            topK={draft.ragTopK}
-            onEnabledChange={(enabled) =>
-              setDraft((value) => ({ ...value, ragEnabled: enabled }))
-            }
-            onTopKChange={(topK) =>
-              setDraft((value) => ({ ...value, ragTopK: topK }))
-            }
-          />
-        )}
-
-        {activeTab === 'memory' && (
-          <MemorySettings
-            enabled={draft.memoryEnabled}
-            onEnabledChange={(enabled) =>
-              setDraft((value) => ({ ...value, memoryEnabled: enabled }))
+        {activeTab === 'keybindings' && (
+          <KeybindingsSettings
+            value={draft.keybindings}
+            onChange={(keybindings) =>
+              setDraft((value) => ({ ...value, keybindings }))
             }
           />
         )}

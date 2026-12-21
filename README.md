@@ -1,8 +1,8 @@
 # PIKA
 
 PIKA is a local-first AI chat UI with a Pokémon companion. It talks to a local
-llama.cpp server or any OpenAI-compatible API, and now ships with a Hono + SQLite
-backend for chat history, local RAG, and long-term memory.
+llama.cpp server or any OpenAI-compatible API, and ships with a Hono + SQLite
+backend for chat history.
 
 ## Features
 
@@ -10,10 +10,6 @@ backend for chat history, local RAG, and long-term memory.
 - Streaming responses, reasoning traces, syntax-highlighted code, token stats,
   and context usage.
 - Server-side chat history stored in SQLite.
-- Local knowledge base: upload text/Markdown/code/CSV/JSON/HTML or paste notes.
-- Local RAG with `sqlite-vec` semantic retrieval when an OpenAI-compatible
-  embedding server is configured.
-- Long-term memory with pinning and per-message retrieval.
 - Pokémon companions with drag, reactions, and app-state animations.
 - Responsive UI, dark/light themes, chat export.
 
@@ -21,9 +17,9 @@ backend for chat history, local RAG, and long-term memory.
 
 - React 19 + TypeScript + Vite + Tailwind CSS
 - Hono + `@hono/node-server`
-- SQLite via `better-sqlite3` (WAL mode, foreign keys, `sqlite-vec`)
-- AI SDK + Zod for structured suggestions and embeddings, `eventsource-parser`
-  for SSE, `gpt-tokenizer` for token estimates
+- SQLite via `better-sqlite3` (WAL mode, foreign keys)
+- AI SDK + Zod for structured suggestions, `eventsource-parser` for SSE,
+  `gpt-tokenizer` for token estimates
 - Docker multi-stage image
 
 ## Quick start
@@ -84,25 +80,6 @@ Production notes:
 - The browser talks directly to your llama.cpp/API server, so that server must be
   reachable from the browser.
 
-## Embeddings (knowledge retrieval)
-
-Knowledge retrieval uses semantic search with `sqlite-vec`, so it requires an
-OpenAI-compatible embeddings endpoint:
-
-```bash
-PIKA_EMBEDDING_BASE_URL=http://localhost:8080/v1 \
-PIKA_EMBEDDING_MODEL=nomic-embed-text \
-PIKA_EMBEDDING_API_KEY= \
-pnpm dev:api
-```
-
-With Docker, uncomment the embedding variables in `docker-compose.yml`. To reach
-an embedding server on the host, use `http://host.docker.internal:<port>/v1`
-(the Compose file already adds the host gateway mapping).
-
-Without embeddings configured, knowledge search returns no excerpts. Existing
-documents only get embeddings when they are added or re-uploaded.
-
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -111,10 +88,6 @@ documents only get embeddings when they are added or re-uploaded.
 | `PIKA_HOST` | `0.0.0.0` | Bind address |
 | `PIKA_DB_PATH` | `./data/pika.db` | SQLite database file |
 | `PIKA_CORS_ORIGIN` | unset | Optional CORS origin; cross-origin API access is disabled by default |
-| `PIKA_EMBEDDING_BASE_URL` | unset | OpenAI-compatible embeddings base URL |
-| `PIKA_EMBEDDING_MODEL` | unset | Embedding model ID |
-| `PIKA_EMBEDDING_API_KEY` | unset | Embedding API key |
-| `PIKA_EMBEDDINGS` | `on` | Set to `off` to disable embedding requests |
 | `PIKA_API_URL` | `http://localhost:8787` | Vite dev proxy target |
 | `VITE_API_BASE_URL` | same origin | Override frontend API base URL |
 
@@ -126,18 +99,12 @@ local storage. They are sent only to the selected model server.
 SQLite stores:
 
 - `threads` and `messages` — chat history
-- `documents`, `chunks` — local knowledge and retrieval index
-- `memories` — long-term facts/preferences
 
 Main API routes:
 
 - `GET /api/health`
 - `GET/PUT/PATCH/DELETE /api/threads`, `/api/threads/:id`
 - `GET/PUT/DELETE /api/threads/:id/messages`
-- `GET/POST/PATCH/DELETE /api/memories`
-- `GET /api/memories/context?q=...`
-- `GET/POST/DELETE /api/knowledge/documents`
-- `POST /api/knowledge/search`
 
 ## Scripts
 
@@ -167,7 +134,4 @@ pnpm lint        # Oxlint
 ## Limitations
 
 - Chat history from older browser-only builds is not automatically migrated.
-- Knowledge uploads support text-like files only (no PDF/DOCX parsing yet).
 - Single-user/local deployment model; no accounts, auth, or multi-tenancy.
-- Knowledge retrieval requires an OpenAI-compatible embeddings server; without
-  one, search returns no excerpts.

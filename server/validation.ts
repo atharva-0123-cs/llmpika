@@ -25,13 +25,6 @@ export function isJsonObject(value: unknown): value is JsonObject {
   );
 }
 
-export function isNumberArray(value: unknown): value is number[] {
-  return (
-    Array.isArray(value) &&
-    value.every((item) => typeof item === "number" && Number.isFinite(item))
-  );
-}
-
 export async function readJsonObject(
   request: Request,
 ): Promise<JsonObject | null> {
@@ -45,25 +38,4 @@ export async function readJsonObject(
 
 export function asString(value: JsonValue | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
-}
-
-export function asBoolean(value: JsonValue | undefined): boolean | undefined {
-  return typeof value === "boolean" ? value : undefined;
-}
-
-export function asFiniteNumber(
-  value: JsonValue | undefined,
-): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? value
-    : undefined;
-}
-
-export function asStringArray(
-  value: JsonValue | undefined,
-): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return value.every((item): item is string => typeof item === "string")
-    ? value
-    : undefined;
 }
