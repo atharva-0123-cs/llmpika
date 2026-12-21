@@ -1,12 +1,23 @@
 import { Hono } from 'hono'
 import { db, type MemoryRow } from '../db'
 import { tokenize } from '../rag'
+import type {
+  Memory,
+  MemoryListResponse,
+  MemoryUpdateBody,
+} from '../types'
+import {
+  asBoolean,
+  asString,
+  asStringArray,
+  readJsonObject,
+} from '../validation'
 
 const memories = new Hono()
 
 function parseTags(raw: string): string[] {
   try {
-    const value = JSON.parse(raw) as unknown
+    const value: unknown = JSON.parse(raw)
     return Array.isArray(value)
       ? value.filter((tag): tag is string => typeof tag === 'string')
       : []
@@ -15,7 +26,7 @@ function parseTags(raw: string): string[] {
   }
 }
 
-function toMemory(row: MemoryRow) {
+function toMemory(row: MemoryRow): Memory {
   return {
     id: row.id,
     content: row.content,
@@ -26,14 +37,6 @@ function toMemory(row: MemoryRow) {
   }
 }
 
-async function readJson<T>(request: Request): Promise<T | null> {
-  try {
-    return (await request.json()) as T
-  } catch {
-    return null
-  }
-}
-
 memories.get('/', (c) => {
   const rows = db
     .prepare(
@@ -41,13 +44,17 @@ memories.get('/', (c) => {
        ORDER BY pinned DESC, updated_at DESC`,
     )
     .all() as MemoryRow[]
-  return c.json({ memories: rows.map(toMemory) })
+  const response: MemoryListResponse = {
+    memories: rows.map(toMemory),
+  }
+  return c.json(response)
 })
 
 memories.get('/context', (c) => {
   const query = c.req.query('q')?.trim() ?? ''
+  const rawLimit = Number(c.req.query('limit') ?? 8)
   const limit = Math.min(
-    Math.max(Number(c.req.query('limit')) || 8, 1),
+    Math.max(Number.isFinite(rawLimit) ? rawLimit : 8, 1),
     20,
   )
   const rows = db
@@ -77,34 +84,26 @@ memories.get('/context', (c) => {
     .slice(0, limit)
     .map((entry) => toMemory(entry.row))
 
-  return c.json({ memories: selected })
+  const response: MemoryListResponse = { memories: selected }
+  return c.json(response)
 })
 
 memories.post('/', async (c) => {
-  const body = await readJson<{
-    content?: string
-    tags?: string[]
-    pinned?: boolean
-  }>(c.req.raw)
-  const content = body?.content?.trim()
+  const body = await readJsonObject(c.req.raw)
+  const content = asString(body?.content)?.trim()
   if (!content) return c.json({ error: 'Memory content is required' }, 400)
   if (content.length > 4000) {
     return c.json({ error: 'Memory is too long (max 4000 characters)' }, 400)
   }
 
+  const tags = asStringArray(body?.tags) ?? []
+  const pinned = asBoolean(body?.pinned) ?? false
   const id = crypto.randomUUID()
   const now = Date.now()
   db.prepare(
     `INSERT INTO memories (id, content, tags, pinned, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(
-    id,
-    content,
-    JSON.stringify(body?.tags ?? []),
-    body?.pinned ? 1 : 0,
-    now,
-    now,
-  )
+  ).run(id, content, JSON.stringify(tags), pinned ? 1 : 0, now, now)
 
   const row = db
     .prepare('SELECT * FROM memories WHERE id = ?')
@@ -114,28 +113,42 @@ memories.post('/', async (c) => {
 
 memories.patch('/:id', async (c) => {
   const id = c.req.param('id')
-  const body = await readJson<{
-    content?: string
-    tags?: string[]
-    pinned?: boolean
-  }>(c.req.raw)
+  const body = await readJsonObject(c.req.raw)
   if (!body) return c.json({ error: 'Invalid JSON body' }, 400)
 
+  const updates: MemoryUpdateBody = {}
   const sets: string[] = []
   const values: unknown[] = []
-  if (typeof body.content === 'string') {
-    const content = body.content.trim()
+
+  if (body.content !== undefined) {
+    const content = asString(body.content)?.trim()
     if (!content) return c.json({ error: 'Memory content cannot be empty' }, 400)
+    updates.content = content
+  }
+  if (body.tags !== undefined) {
+    const tags = asStringArray(body.tags)
+    if (!tags) return c.json({ error: 'tags must be an array of strings' }, 400)
+    updates.tags = tags
+  }
+  if (body.pinned !== undefined) {
+    const pinned = asBoolean(body.pinned)
+    if (pinned === undefined) {
+      return c.json({ error: 'pinned must be a boolean' }, 400)
+    }
+    updates.pinned = pinned
+  }
+
+  if (updates.content !== undefined) {
     sets.push('content = ?')
-    values.push(content)
+    values.push(updates.content)
   }
-  if (Array.isArray(body.tags)) {
+  if (updates.tags !== undefined) {
     sets.push('tags = ?')
-    values.push(JSON.stringify(body.tags))
+    values.push(JSON.stringify(updates.tags))
   }
-  if (typeof body.pinned === 'boolean') {
+  if (updates.pinned !== undefined) {
     sets.push('pinned = ?')
-    values.push(body.pinned ? 1 : 0)
+    values.push(updates.pinned ? 1 : 0)
   }
   if (sets.length === 0) return c.json({ error: 'Nothing to update' }, 400)
 

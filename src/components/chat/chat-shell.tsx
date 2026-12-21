@@ -12,6 +12,7 @@ import { ChatSidebar } from '@/components/chat/chat-sidebar'
 import { ChatWelcome } from '@/components/chat/chat-welcome'
 import { ComposerControls } from '@/components/chat/composer-controls'
 import { PetLayer } from '@/components/pets/pet-layer'
+import { useThreadRoute } from '@/hooks/use-thread-route'
 import { LlamaAttachmentAdapter } from '@/lib/attachments'
 import { threadListAdapter } from '@/lib/chat-history'
 import { llamaChatAdapter } from '@/lib/llama/chat-model-adapter'
@@ -38,9 +39,12 @@ export function ChatShell() {
   const theme = useSettingsStore((state) => state.theme)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const { threadId, onThreadIdChange } = useThreadRoute()
   const runtime = useRemoteThreadListRuntime({
     runtimeHook: useChatRuntime,
     adapter: threadListAdapter,
+    threadId,
+    onThreadIdChange,
   })
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 768px)')

@@ -1,4 +1,5 @@
 import type { ThreadMessage, ThreadUserMessage } from '@assistant-ui/react'
+import { countTokens } from 'gpt-tokenizer'
 import type { OpenAIContentPart, OpenAIMessage } from './types'
 
 const MAX_MESSAGE_CHARS = 20_000
@@ -48,10 +49,10 @@ export function userContent(message: ThreadUserMessage): OpenAIContentPart[] {
 
 export function estimateTokens(message: OpenAIMessage): number {
   if (typeof message.content === 'string') {
-    return Math.ceil(message.content.length / 4)
+    return countTokens(message.content)
   }
   return message.content.reduce((total, part) => {
-    if (part.type === 'text') return total + Math.ceil(part.text.length / 4)
+    if (part.type === 'text') return total + countTokens(part.text)
     return total + IMAGE_TOKEN_ESTIMATE
   }, 0)
 }

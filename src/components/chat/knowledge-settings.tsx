@@ -163,7 +163,7 @@ export function KnowledgeSettings({
           <p className="text-muted-foreground text-xs">
             {embeddings
               ? 'Server embeddings are enabled for semantic retrieval.'
-              : 'Retrieval runs locally with SQLite FTS. Set PIKA_EMBEDDING_* to enable semantic search.'}
+              : 'Knowledge retrieval is disabled. Configure PIKA_EMBEDDING_* on the API server to enable semantic search.'}
           </p>
         </div>
 

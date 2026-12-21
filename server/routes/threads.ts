@@ -1,37 +1,36 @@
 import { Hono } from 'hono'
 import { db, type MessageRow, type ThreadRow } from '../db'
+import type {
+  JsonObject,
+  StoredThreadMessage,
+  ThreadListResponse,
+  ThreadMessagesResponse,
+  ThreadMetadata,
+} from '../types'
+import { asString, isJsonObject, readJsonObject } from '../validation'
 
 const threads = new Hono()
 
-function parseCustom(raw: string | null): Record<string, unknown> | undefined {
+function parseCustom(raw: string | null): JsonObject | undefined {
   if (!raw) return undefined
   try {
-    const value = JSON.parse(raw) as unknown
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined
+    const value: unknown = JSON.parse(raw)
+    return isJsonObject(value) ? value : undefined
   } catch {
     return undefined
   }
 }
 
-function toMetadata(row: ThreadRow) {
+function toMetadata(row: ThreadRow): ThreadMetadata {
+  const custom = parseCustom(row.custom)
   return {
     remoteId: row.id,
     status: row.status,
     ...(row.title ? { title: row.title } : {}),
     ...(row.last_message_at
-      ? { lastMessageAt: new Date(row.last_message_at) }
+      ? { lastMessageAt: new Date(row.last_message_at).toISOString() }
       : {}),
-    ...(parseCustom(row.custom) ? { custom: parseCustom(row.custom) } : {}),
-  }
-}
-
-async function readJson<T>(request: Request): Promise<T | null> {
-  try {
-    return (await request.json()) as T
-  } catch {
-    return null
+    ...(custom ? { custom } : {}),
   }
 }
 
@@ -42,20 +41,26 @@ threads.get('/', (c) => {
        ORDER BY COALESCE(last_message_at, updated_at) DESC`,
     )
     .all() as ThreadRow[]
-  return c.json({ threads: rows.map(toMetadata) })
+  const response: ThreadListResponse = {
+    threads: rows.map(toMetadata),
+  }
+  return c.json(response)
 })
 
 threads.put('/:id', async (c) => {
   const id = c.req.param('id')
-  const body = await readJson<{ custom?: Record<string, unknown> }>(c.req.raw)
+  const body = await readJsonObject(c.req.raw)
   const now = Date.now()
-  const existing = db.prepare('SELECT id FROM threads WHERE id = ?').get(id)
+  const existing = db
+    .prepare('SELECT id FROM threads WHERE id = ?')
+    .get(id) as Pick<ThreadRow, 'id'> | undefined
 
   if (!existing) {
+    const custom = body && isJsonObject(body.custom) ? body.custom : undefined
     db.prepare(
       `INSERT INTO threads (id, status, custom, created_at, updated_at)
        VALUES (?, 'regular', ?, ?, ?)`,
-    ).run(id, body?.custom ? JSON.stringify(body.custom) : null, now, now)
+    ).run(id, custom ? JSON.stringify(custom) : null, now, now)
   }
 
   return c.json({ remoteId: id })
@@ -71,20 +76,20 @@ threads.get('/:id', (c) => {
 
 threads.patch('/:id', async (c) => {
   const id = c.req.param('id')
-  const body = await readJson<{
-    title?: string
-    custom?: Record<string, unknown> | null
-    status?: 'regular' | 'archived'
-  }>(c.req.raw)
+  const body = await readJsonObject(c.req.raw)
   if (!body) return c.json({ error: 'Invalid JSON body' }, 400)
 
   const sets: string[] = []
   const values: unknown[] = []
-  if (typeof body.title === 'string') {
+  const title = asString(body.title)
+  if (title !== undefined) {
     sets.push('title = ?')
-    values.push(body.title)
+    values.push(title)
   }
   if (body.custom !== undefined) {
+    if (body.custom !== null && !isJsonObject(body.custom)) {
+      return c.json({ error: 'custom must be an object or null' }, 400)
+    }
     sets.push('custom = ?')
     values.push(body.custom === null ? null : JSON.stringify(body.custom))
   }
@@ -122,36 +127,37 @@ threads.get('/:id/messages', (c) => {
     )
     .all(id) as MessageRow[]
 
-  const messages = rows.flatMap((row) => {
+  const messages: StoredThreadMessage[] = []
+  for (const row of rows) {
     try {
-      return [
-        {
-          parentId: row.parent_id,
-          message: JSON.parse(row.content) as unknown,
-        },
-      ]
+      const parsed: unknown = JSON.parse(row.content)
+      if (isJsonObject(parsed)) {
+        messages.push({ parentId: row.parent_id, message: parsed })
+      }
     } catch {
-      return []
+      continue
     }
-  })
+  }
 
-  return c.json({ headId: thread.head_id, messages })
+  const response: ThreadMessagesResponse = {
+    headId: thread.head_id,
+    messages,
+  }
+  return c.json(response)
 })
 
 threads.put('/:id/messages/:messageId', async (c) => {
   const threadId = c.req.param('id')
   const messageId = c.req.param('messageId')
-  const body = await readJson<{
-    parentId: string | null
-    message: unknown
-    head?: boolean
-  }>(c.req.raw)
-  if (!body?.message) return c.json({ error: 'Message is required' }, 400)
+  const body = await readJsonObject(c.req.raw)
+  if (!body || !isJsonObject(body.message)) {
+    return c.json({ error: 'Message is required' }, 400)
+  }
 
   const now = Date.now()
   const exists = db
     .prepare('SELECT id FROM threads WHERE id = ?')
-    .get(threadId)
+    .get(threadId) as Pick<ThreadRow, 'id'> | undefined
   if (!exists) {
     db.prepare(
       `INSERT INTO threads (id, status, created_at, updated_at)
@@ -159,21 +165,16 @@ threads.put('/:id/messages/:messageId', async (c) => {
     ).run(threadId, now, now)
   }
 
+  const parentId = asString(body.parentId) ?? null
   db.prepare(
     `INSERT INTO messages (thread_id, id, parent_id, content, created_at)
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(thread_id, id) DO UPDATE SET
        parent_id = excluded.parent_id,
        content = excluded.content`,
-  ).run(
-    threadId,
-    messageId,
-    body.parentId ?? null,
-    JSON.stringify(body.message),
-    now,
-  )
+  ).run(threadId, messageId, parentId, JSON.stringify(body.message), now)
 
-  if (body.head) {
+  if (body.head === true) {
     db.prepare(
       'UPDATE threads SET head_id = ?, updated_at = ?, last_message_at = ? WHERE id = ?',
     ).run(messageId, now, now, threadId)
@@ -188,17 +189,20 @@ threads.put('/:id/messages/:messageId', async (c) => {
 
 threads.delete('/:id/messages', async (c) => {
   const threadId = c.req.param('id')
-  const body = await readJson<{ ids?: string[] }>(c.req.raw)
-  if (!body?.ids || !Array.isArray(body.ids)) {
+  const body = await readJsonObject(c.req.raw)
+  if (!body || !Array.isArray(body.ids)) {
     return c.json({ error: 'ids array is required' }, 400)
   }
+  const ids = body.ids.filter(
+    (id): id is string => typeof id === 'string',
+  )
 
   const remove = db.prepare(
     'DELETE FROM messages WHERE thread_id = ? AND id = ?',
   )
   const run = db.transaction(() => {
-    for (const id of body.ids ?? []) {
-      if (typeof id === 'string') remove.run(threadId, id)
+    for (const id of ids) {
+      remove.run(threadId, id)
     }
     const head = db
       .prepare(

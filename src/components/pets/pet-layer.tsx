@@ -11,7 +11,6 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { getPet, type PetDefinition, type PetType } from '@/lib/pets'
 import { usePetStore } from '@/lib/pet-store'
-import type { WebSearchMetadata } from '@/lib/web-search'
 import { cn } from '@/lib/utils'
 
 const PET_BOX = 104
@@ -138,14 +137,6 @@ export function PetLayer() {
   const pet = getPet(petId)
 
   const isRunning = useAuiState((state) => state.thread.isRunning)
-  const searching = useAuiState((state) => {
-    for (let index = state.thread.messages.length - 1; index >= 0; index -= 1) {
-      const web = state.thread.messages[index]?.metadata.custom
-        ?.webSearch as WebSearchMetadata | undefined
-      if (web?.status === 'searching') return true
-    }
-    return false
-  })
   const failed = useAuiState((state) => {
     const last = state.thread.messages.at(-1)
     return (
@@ -306,9 +297,7 @@ export function PetLayer() {
       : failed
         ? 'failed'
         : isRunning
-          ? searching
-            ? 'review'
-            : 'running'
+          ? 'running'
           : 'idle'
 
   const scale = Math.min(
@@ -338,14 +327,6 @@ export function PetLayer() {
       animate: { y: [0, -7, 0], rotate: [-2, 2, -2], scale: [1, 1.05, 1] },
       transition: {
         duration: 0.55,
-        repeat: Infinity,
-        ease: 'easeInOut' as const,
-      },
-    },
-    review: {
-      animate: { y: [0, -2, 0], rotate: [0, -4, 4, 0], scale: [1, 1.06, 1] },
-      transition: {
-        duration: 0.9,
         repeat: Infinity,
         ease: 'easeInOut' as const,
       },

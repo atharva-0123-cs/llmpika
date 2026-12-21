@@ -81,7 +81,6 @@ function currentSettings(): Settings {
     temperature: state.temperature,
     maxTokens: state.maxTokens,
     thinking: state.thinking,
-    webSearch: state.webSearch,
     ragEnabled: state.ragEnabled,
     ragTopK: state.ragTopK,
     memoryEnabled: state.memoryEnabled,
@@ -641,8 +640,8 @@ export function SettingsDialog() {
                 />
               </div>
               <div className="bg-muted/40 text-muted-foreground rounded-lg border p-3 text-xs leading-relaxed">
-                Pets react to the app: they run while a response is streaming,
-                investigate during web search, and look worried when a run fails.
+                Pets react to the app: they run while a response is streaming
+                and look worried when a run fails.
                 Click one to wave, click rapidly to unleash its signature power,
                 or drag it anywhere on screen.
               </div>

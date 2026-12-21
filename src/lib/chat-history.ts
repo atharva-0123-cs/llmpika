@@ -14,6 +14,7 @@ import type {
 import { createAssistantStream } from 'assistant-stream'
 import { createSimpleTitleAdapter } from '@assistant-ui/react'
 import { api, apiJson } from '@/lib/api'
+import { isUuid } from '@/lib/thread-route'
 
 type StoredRepository = {
   headId?: string | null
@@ -84,6 +85,16 @@ function useServerThreadAdapters(): RuntimeAdapters {
 }
 
 const titleGenerator = createSimpleTitleAdapter()
+const pendingThreadIds = new Map<string, string>()
+
+function remoteIdForThread(threadId: string): string {
+  if (isUuid(threadId)) return threadId
+  const existing = pendingThreadIds.get(threadId)
+  if (existing) return existing
+  const remoteId = crypto.randomUUID()
+  pendingThreadIds.set(threadId, remoteId)
+  return remoteId
+}
 
 export const threadListAdapter: RemoteThreadListAdapter = {
   unstable_useAdapters: useServerThreadAdapters,
@@ -97,12 +108,13 @@ export const threadListAdapter: RemoteThreadListAdapter = {
     threadId: string,
     options?: { custom?: Record<string, unknown> },
   ): Promise<RemoteThreadInitializeResponse> {
+    const remoteId = remoteIdForThread(threadId)
     await apiJson<void>(
-      `/api/threads/${encodeURIComponent(threadId)}`,
+      `/api/threads/${encodeURIComponent(remoteId)}`,
       'PUT',
       options?.custom ? { custom: options.custom } : {},
     )
-    return { remoteId: threadId }
+    return { remoteId }
   },
 
   async rename(remoteId: string, newTitle: string): Promise<void> {

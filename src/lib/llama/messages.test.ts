@@ -121,8 +121,8 @@ describe('trimHistory', () => {
     }))
 
     const result = trimHistory(history, 2500)
-    expect(result).toHaveLength(2)
-    expect(result[1]).toBe(history[9])
+    expect(result).toHaveLength(4)
+    expect(result[3]).toBe(history[9])
   })
 })
 

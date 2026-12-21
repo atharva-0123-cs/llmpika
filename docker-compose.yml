@@ -1,12 +1,13 @@
 services:
   pika:
     build: .
-    image: pika:local
+    image: pika:${PIKA_VERSION:-0.1.0}
     ports:
+      - "5173:80"
       - "8787:8787"
     environment:
       PIKA_DB_PATH: /data/pika.db
-      # Optional semantic retrieval using an OpenAI-compatible embeddings server.
+      # OpenAI-compatible embeddings server required for knowledge retrieval.
       # PIKA_EMBEDDING_BASE_URL: http://host.docker.internal:8080/v1
       # PIKA_EMBEDDING_MODEL: nomic-embed-text
       # PIKA_EMBEDDING_API_KEY: ""

@@ -13,11 +13,6 @@ import {
 } from '@/lib/context-sources'
 import { searchKnowledge, type RagChunk } from '@/lib/knowledge-api'
 import { memoryContext, type Memory } from '@/lib/memory-api'
-import {
-  buildWebSearchPrompt,
-  searchWeb,
-  type WebSearchMetadata,
-} from '@/lib/web-search'
 import { normalizeBaseUrl, requestHeaders } from './models'
 import { readSSE } from './sse'
 import { messageText, toOpenAIMessages } from './messages'
@@ -53,32 +48,6 @@ function lastUserQuery(messages: readonly ThreadMessage[]): string {
     return messageText(message).trim()
   }
   return ''
-}
-
-async function runWebSearch(
-  query: string,
-  abortSignal: AbortSignal,
-): Promise<WebSearchMetadata> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 15_000)
-  const abort = () => controller.abort()
-  abortSignal.addEventListener('abort', abort, { once: true })
-
-  try {
-    return await searchWeb(query, { signal: controller.signal })
-  } catch (error) {
-    const message = abortSignal.aborted
-      ? 'Search cancelled.'
-      : controller.signal.aborted
-        ? 'Search timed out.'
-        : error instanceof Error
-          ? error.message
-          : 'Search failed.'
-    return { query, results: [], status: 'error', error: message }
-  } finally {
-    clearTimeout(timeout)
-    abortSignal.removeEventListener('abort', abort)
-  }
 }
 
 export const llamaChatAdapter: ChatModelAdapter = {
@@ -119,16 +88,6 @@ export const llamaChatAdapter: ChatModelAdapter = {
     }
     if (abortSignal.aborted) return
 
-    let webSearch: WebSearchMetadata | undefined
-    if (settings.webSearch && !abortSignal.aborted) {
-      if (query) {
-        webSearch = { query, results: [], status: 'searching' }
-        yield { content: [], metadata: { custom: { webSearch } } }
-        webSearch = await runWebSearch(query, abortSignal)
-      }
-      if (abortSignal.aborted) return
-    }
-
     const ragSources: RagMetadata | undefined =
       ragChunks.length > 0 ? { sources: ragChunks } : undefined
 
@@ -136,7 +95,6 @@ export const llamaChatAdapter: ChatModelAdapter = {
       settings.systemPrompt,
       buildMemoryPrompt(memories),
       buildRagPrompt(ragChunks),
-      webSearch && buildWebSearchPrompt(webSearch),
     ]
       .filter((part): part is string => Boolean(part?.trim()))
       .join('\n\n')
@@ -214,7 +172,6 @@ export const llamaChatAdapter: ChatModelAdapter = {
           totalChunks += 1
           yield {
             content: buildContent(reasoning, text),
-            metadata: webSearch ? { custom: { webSearch } } : undefined,
           }
         }
       }
@@ -267,7 +224,7 @@ export const llamaChatAdapter: ChatModelAdapter = {
           totalChunks,
           toolCallCount: 0,
         },
-        custom: { stats, webSearch, ragSources },
+        custom: { stats, ragSources },
       },
     }
   },

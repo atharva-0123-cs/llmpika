@@ -23,7 +23,6 @@ export type Settings = {
   temperature: number
   maxTokens: number
   thinking: boolean
-  webSearch: boolean
   ragEnabled: boolean
   ragTopK: number
   memoryEnabled: boolean
@@ -48,7 +47,6 @@ export const defaultSettings: Settings = {
   temperature: 0.7,
   maxTokens: 2048,
   thinking: true,
-  webSearch: false,
   ragEnabled: false,
   ragTopK: 5,
   memoryEnabled: true,

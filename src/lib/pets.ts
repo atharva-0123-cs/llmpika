@@ -55,7 +55,7 @@ export const PETS: readonly PetDefinition[] = [
     type: 'Grass',
     accent: '#68b86a',
     cry: 'Bulba!',
-    description: 'A calm sprout that keeps an eye on every web search.',
+    description: 'A calm sprout that stays grounded while answers stream.',
     power: 'Vine Whip',
     sprite: sprite('bulbasaur'),
   },

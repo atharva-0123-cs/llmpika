@@ -1,5 +1,8 @@
+import { generateText, Output } from 'ai'
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
+import { z } from 'zod'
 import { getConnectionConfig, useSettingsStore } from '@/lib/settings-store'
-import { normalizeBaseUrl, requestHeaders } from './models'
+import { normalizeApiKey, normalizeBaseUrl } from './models'
 
 export type PromptSuggestion = {
   title: string
@@ -25,9 +28,16 @@ export const FALLBACK_SUGGESTIONS: PromptSuggestion[] = [
   },
 ]
 
-type ChatResponse = {
-  choices?: Array<{ message?: { content?: string } }>
-}
+const suggestionSchema = z.object({
+  suggestions: z.array(
+    z.object({
+      title: z.string().describe('Short title of 2-4 words'),
+      prompt: z
+        .string()
+        .describe('Complete, specific user request, max 140 characters'),
+    }),
+  ),
+})
 
 function cleanText(value: unknown, maxLength: number): string {
   if (typeof value !== 'string') return ''
@@ -47,11 +57,10 @@ function extractArray(raw: string): unknown[] {
   return []
 }
 
-export function parseSuggestions(
-  raw: string,
-  count = 4,
+function sanitizeSuggestions(
+  items: readonly unknown[],
+  count: number,
 ): PromptSuggestion[] {
-  const items = extractArray(raw)
   const suggestions: PromptSuggestion[] = []
   const seen = new Set<string>()
 
@@ -72,6 +81,13 @@ export function parseSuggestions(
   return suggestions
 }
 
+export function parseSuggestions(
+  raw: string,
+  count = 4,
+): PromptSuggestion[] {
+  return sanitizeSuggestions(extractArray(raw), count)
+}
+
 export async function generatePromptSuggestions(
   count: number,
   signal?: AbortSignal,
@@ -87,47 +103,40 @@ export async function generatePromptSuggestions(
   const isLocal = settings.provider === 'local'
   const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}`
   const avoidLine = avoid.length
-    ? `\nDo not reuse these earlier suggestions: ${avoid.join(' | ')}`
+    ? ` Do not reuse these earlier suggestions: ${avoid.join(' | ')}`
     : ''
 
-  const body = {
-    model: settings.model,
-    messages: [
-      {
-        role: 'system',
-        content: [
-          'You generate starter prompts for an LLM chat app.',
-          `Return only a JSON array of exactly ${count} objects.`,
-          'Each object must have "title" (2-4 words) and "prompt" (a complete, specific user request, max 140 characters).',
-          'Vary the topic and intent. Never include markdown or commentary.',
-        ].join(' '),
-      },
-      {
-        role: 'user',
-        content: `Create ${count} fresh, useful suggestions. Make them different from typical examples. Random seed: ${seed}.${avoidLine}`,
-      },
-    ],
-    temperature: 1,
-    max_tokens: 500,
-    stream: false,
-    ...(isLocal
-      ? { chat_template_kwargs: { enable_thinking: false } }
-      : {}),
-  }
+  const system = [
+    'You generate starter prompts for an LLM chat app.',
+    `Return a JSON object with a "suggestions" array containing exactly ${count} items.`,
+    'Each item must have "title" (2-4 words) and "prompt" (a complete, specific user request, max 140 characters).',
+    'Vary the topic and intent. Never include markdown or commentary.',
+  ].join(' ')
 
   try {
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: requestHeaders(apiKey),
-      body: JSON.stringify(body),
-      signal,
+    const provider = createOpenAICompatible({
+      name: 'pika' as const,
+      baseURL: baseUrl,
+      apiKey: normalizeApiKey(apiKey),
     })
-    if (!response.ok) return []
-
-    const data = (await response.json()) as ChatResponse
-    const content = data.choices?.[0]?.message?.content
-    if (!content) return []
-    return parseSuggestions(content, count)
+    const result = await generateText({
+      model: provider.chatModel(settings.model),
+      output: Output.object({ schema: suggestionSchema }),
+      system,
+      prompt: `Create ${count} fresh, useful suggestions. Make them different from typical examples. Random seed: ${seed}.${avoidLine}`,
+      temperature: 1,
+      maxOutputTokens: 500,
+      maxRetries: 0,
+      abortSignal: signal,
+      ...(isLocal
+        ? {
+            providerOptions: {
+              pika: { chat_template_kwargs: { enable_thinking: false } },
+            },
+          }
+        : {}),
+    })
+    return sanitizeSuggestions(result.output?.suggestions ?? [], count)
   } catch {
     return []
   }

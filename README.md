@@ -11,11 +11,9 @@ backend for chat history, local RAG, and long-term memory.
   and context usage.
 - Server-side chat history stored in SQLite.
 - Local knowledge base: upload text/Markdown/code/CSV/JSON/HTML or paste notes.
-- Local RAG with SQLite FTS5, plus optional semantic retrieval when an
-  OpenAI-compatible embedding server is configured.
+- Local RAG with `sqlite-vec` semantic retrieval when an OpenAI-compatible
+  embedding server is configured.
 - Long-term memory with pinning and per-message retrieval.
-- Web search with DuckDuckGo/Brave via Jina Reader, including the active query
-  and live source citations.
 - Pokémon companions with drag, reactions, and app-state animations.
 - Responsive UI, dark/light themes, chat export.
 
@@ -23,7 +21,9 @@ backend for chat history, local RAG, and long-term memory.
 
 - React 19 + TypeScript + Vite + Tailwind CSS
 - Hono + `@hono/node-server`
-- SQLite via `better-sqlite3` (WAL mode, foreign keys, FTS5)
+- SQLite via `better-sqlite3` (WAL mode, foreign keys, `sqlite-vec`)
+- AI SDK + Zod for structured suggestions and embeddings, `eventsource-parser`
+  for SSE, `gpt-tokenizer` for token estimates
 - Docker multi-stage image
 
 ## Quick start
@@ -49,38 +49,45 @@ pnpm dev:web
 
 ## Docker
 
-Build and run with Compose (persistent SQLite volume included):
+Build and run the single image (API + web frontend, persistent SQLite volume
+included) with Compose (default tag `pika:0.1.0`, override with `PIKA_VERSION`):
 
 ```bash
 docker compose up --build
 ```
 
-Open http://localhost:8787. The database lives in the `pika-data` volume at
-`/data/pika.db`.
+Open http://localhost:5173 for the app. The API is also available on
+http://localhost:8787. Inside the container, nginx serves the built frontend on
+port `80` and proxies `/api/` to the local API process. The database lives in the
+`pika-data` volume at `/data/pika.db`.
 
 Plain Docker:
 
 ```bash
-docker build -t pika .
+docker build -t pika:0.1.0 .
 docker run -d --name pika \
+  -p 5173:80 \
   -p 8787:8787 \
   -v pika-data:/data \
   -e PIKA_DB_PATH=/data/pika.db \
-  pika
+  pika:0.1.0
 ```
 
 Production notes:
 
-- PIKA serves the built frontend and API from one container on port `8787`.
+- One image and one container run both the API process (port `8787`) and nginx
+  serving the frontend (port `80`, mapped to `5173`). Anyone can pull/run the
+  image with the two port mappings above.
+- For local development, `pnpm dev` runs Vite on `5173` and the API on `8787`.
 - There is no authentication yet. Run it on a trusted network or put it behind a
   reverse proxy with auth.
 - The browser talks directly to your llama.cpp/API server, so that server must be
   reachable from the browser.
 
-## Embeddings (optional)
+## Embeddings (knowledge retrieval)
 
-By default RAG uses SQLite FTS5 keyword retrieval. For semantic retrieval, point
-PIKA at an OpenAI-compatible embeddings endpoint:
+Knowledge retrieval uses semantic search with `sqlite-vec`, so it requires an
+OpenAI-compatible embeddings endpoint:
 
 ```bash
 PIKA_EMBEDDING_BASE_URL=http://localhost:8080/v1 \
@@ -93,20 +100,21 @@ With Docker, uncomment the embedding variables in `docker-compose.yml`. To reach
 an embedding server on the host, use `http://host.docker.internal:<port>/v1`
 (the Compose file already adds the host gateway mapping).
 
-Existing documents only get embeddings when they are added or re-uploaded.
+Without embeddings configured, knowledge search returns no excerpts. Existing
+documents only get embeddings when they are added or re-uploaded.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PIKA_PORT` | `8787` | API / production server port |
+| `PIKA_PORT` | `8787` | API server port |
 | `PIKA_HOST` | `0.0.0.0` | Bind address |
 | `PIKA_DB_PATH` | `./data/pika.db` | SQLite database file |
 | `PIKA_CORS_ORIGIN` | unset | Optional CORS origin; cross-origin API access is disabled by default |
 | `PIKA_EMBEDDING_BASE_URL` | unset | OpenAI-compatible embeddings base URL |
 | `PIKA_EMBEDDING_MODEL` | unset | Embedding model ID |
 | `PIKA_EMBEDDING_API_KEY` | unset | Embedding API key |
-| `PIKA_EMBEDDINGS` | `on` | Set to `off` to force FTS-only retrieval |
+| `PIKA_EMBEDDINGS` | `on` | Set to `off` to disable embedding requests |
 | `PIKA_API_URL` | `http://localhost:8787` | Vite dev proxy target |
 | `VITE_API_BASE_URL` | same origin | Override frontend API base URL |
 
@@ -118,7 +126,7 @@ local storage. They are sent only to the selected model server.
 SQLite stores:
 
 - `threads` and `messages` — chat history
-- `documents`, `chunks`, `chunks_fts` — local knowledge and retrieval index
+- `documents`, `chunks` — local knowledge and retrieval index
 - `memories` — long-term facts/preferences
 
 Main API routes:
@@ -136,7 +144,9 @@ Main API routes:
 ```bash
 pnpm dev         # Vite + Hono API
 pnpm build       # Typecheck, build web + server bundle
-pnpm start       # Run the production server (requires pnpm build)
+pnpm build:web   # Typecheck and build the frontend into dist/
+pnpm build:server # Bundle the API server into dist-server/
+pnpm start       # Run the production API server (requires pnpm build:server)
 pnpm test        # Vitest
 pnpm lint        # Oxlint
 ```
@@ -159,4 +169,5 @@ pnpm lint        # Oxlint
 - Chat history from older browser-only builds is not automatically migrated.
 - Knowledge uploads support text-like files only (no PDF/DOCX parsing yet).
 - Single-user/local deployment model; no accounts, auth, or multi-tenancy.
-- RAG retrieval is keyword-based unless embeddings are configured.
+- Knowledge retrieval requires an OpenAI-compatible embeddings server; without
+  one, search returns no excerpts.

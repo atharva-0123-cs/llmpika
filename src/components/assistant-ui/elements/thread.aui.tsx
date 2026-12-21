@@ -25,7 +25,6 @@ import {
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { MessageStats } from "@/components/chat/message-stats";
 import { RagSources } from "@/components/chat/rag-sources";
-import { WebSources } from "@/components/chat/web-sources";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -684,7 +683,6 @@ const AssistantMessage: FC = () => {
           }}
         </MessagePrimitive.GroupedParts>
         <RagSources />
-        <WebSources />
         <MessageError />
       </div>
 

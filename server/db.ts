@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import Database from 'better-sqlite3'
+import type { ThreadStatus } from './types'
 
 const databasePath =
   process.env.PIKA_DB_PATH ?? resolve(process.cwd(), 'data', 'pika.db')
@@ -66,18 +67,13 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS chunks_document_idx ON chunks(document_id);
 
-  CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
-    content,
-    chunk_id UNINDEXED,
-    document_id UNINDEXED,
-    tokenize = 'unicode61'
-  );
+  DROP TABLE IF EXISTS chunks_fts;
 `)
 
 export type ThreadRow = {
   id: string
   title: string | null
-  status: 'regular' | 'archived'
+  status: ThreadStatus
   custom: string | null
   head_id: string | null
   created_at: number
